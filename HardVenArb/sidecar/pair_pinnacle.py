@@ -127,17 +127,32 @@ _TEAM_ALIASES = {"a s": "athletics", "as": "athletics", "oakland": "athletics", 
                  "grambling st": "grambling",                      # Grambling State / Grambling
                  "central connecticut st": "central connecticut",  # Central Connecticut (State)
                  "usc upstate": "upstate",                         # USC Upstate / South Carolina Upstate
-                 "purdue fort wayne": "fort wayne",                # Purdue Fort Wayne / Fort Wayne
                  "texas a m corpus christi": "corpus christi",     # Texas A&M Corpus Christi / A&M-Corpus Christi
                  "saint joseph s": "joseph",                       # Saint Josephs / St. Joseph's
                  # 2026-11-27 15:56 - the unpaired-board log's first real catches (pair_unused.jsonl). The target is in
                  # the spelling Pinnacle used AND the long one ("East Tennessee State", "Maryland Baltimore County").
                  "umbc": "baltimore county",                       # MD Baltimore County
-                 "east tennessee st": "east tenn"}                 # East Tenn State
+                 "east tennessee st": "east tenn",                 # East Tenn State
+                 # 2026-11-30 - the weekend's catches: 8 games Kalshi AND Pinnacle listed went unpaired on names alone
+                 # (pair_unused.jsonl 11-28/29, each confirmed on Kalshi's settled list). Pinnacle's spelling first;
+                 # where a part of it is also inside the long form, that part. Purdue Fort Wayne was a guess on 11-27
+                 # ("fort wayne"); Pinnacle writes IPFW, which shares nothing with it, so it follows the board.
+                 "cal state fullerton": "fullerton",               # CS Fullerton (scored 85)
+                 "uc irvine": "irvine",                            # Cal Irvine (84)
+                 "purdue fort wayne": "ipfw",                      # IPFW (37)
+                 "iu indy": "iu indianapolis",                     # IU Indianapolis (54)
+                 "umass": "massachusetts",                         # Massachusetts (44); the exact name beats Mass. Lowell
+                 "uic": "illinois chicago",                        # Illinois Chicago
+                 "southeast missouri st": "se missouri"}           # SE Missouri State
 # One table serves every sport, and these are the MLB Athletics and White Sox: in basketball "oakland" is a college
 # (Oakland v Houston, 2026-11-27, never paired - it became "athletics") and "sacramento" an NBA city. Basketball
 # skips them (_bb_alias).
 _MLB_ONLY_ALIASES = frozenset({"a s", "as", "oakland", "sacramento", "chicago ws"})
+# ...and the reverse: college names that are a city or state in other sports. "Kansas City" is UMKC on the college
+# board but the Royals in Kalshi's MLB titles; "Louisiana" is UL Lafayette (Louisiana-Monroe has its own key, and
+# Lafayette College is plain "Lafayette"). Only basketball reads these (_bb_alias). Both 2026-11-30, as above.
+_BB_ONLY_ALIASES = {"kansas city": "umkc",                         # UMKC
+                    "louisiana": "ul lafayette"}                   # UL Lafayette
 
 
 def _canon(key: str) -> str:
@@ -145,7 +160,9 @@ def _canon(key: str) -> str:
 
 
 def _bb_alias(key: str) -> str:
-    """_canon for a basketball name: the aliases minus the MLB-only ones."""
+    """_canon for a basketball name: the aliases minus the MLB-only ones, plus the basketball-only ones."""
+    if key in _BB_ONLY_ALIASES:
+        return _BB_ONLY_ALIASES[key]
     return key if key in _MLB_ONLY_ALIASES else _canon(key)
 
 
@@ -731,11 +748,43 @@ def board_misses(pairs: list, book: dict, filled_now: set, unmatched: list, rele
 _UNUSED_SPORTS = {"BASKETBALL", "FOOTBALL", "BASEBALL"}
 
 
-def board_unused(pairs: list, book: dict, filled_now: set, unmatched: list, now=None) -> list:
+def _ledger_games(path) -> tuple:
+    """(game ids, two-name sets) of every game pair_ledger.jsonl ever recorded a mapping into. The ID does the work:
+    the tokens usually sit on ONE row per game, so only a game whose two markets were both recorded (each names its
+    own side, `stored_name`) yields a name pair - 53 of 28,348 games on 2026-11-30. All 16 finished games the weekend
+    flagged matched by id. Missing or unreadable file -> empty sets (the caller then behaves as before). Never
+    raises."""
+    ids, names = set(), {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+                for k in ("yes_token", "no_token"):
+                    if (gid := _game_id(r.get(k) or "")):
+                        ids.add(gid)
+                gid = _game_id(r.get("yes_token") or "")
+                if gid and r.get("stored_name"):
+                    names.setdefault(gid, set()).add(r["stored_name"])
+    except Exception:
+        pass
+    return ids, {frozenset(v) for v in names.values() if len(v) == 2}
+
+
+def board_unused(pairs: list, book: dict, filled_now: set, unmatched: list, now=None, ever_paired=None) -> list:
     """Every 2-team game in _UNUSED_SPORTS on the board that no row of the pair file names (by matchup id, or by the
     two names a row resolved to - an in-play listing has its own id), with the nearest Kalshi event (both teams'
     names scored with the matcher's _team_sim, the ticker's date within a day of the start) and why it is unpaired.
-    With `now` (naive UTC), only games starting from 12h before it to 36h after it."""
+    With `now` (naive UTC), only games starting from 12h before it to 36h after it.
+
+    `ever_paired` = _ledger_games(): a game that has STARTED and was paired by an earlier run is left out. Kalshi
+    closes a game's market at the final whistle and the scaffold drops it, while Pinnacle keeps the game on its board
+    for a while, so every finished game used to read as a miss: the 2026-11-29 21:05 run sent 8 such games to Discord
+    (Quinnipiac v Yale, both NFL games...), each paired hours before its start. A game that lost its pair BEFORE the
+    start is still reported."""
+    led_ids, led_sets = ever_paired if ever_paired else (set(), set())
     used_ids, used_sets = set(), set()
     for e in pairs:
         for k in ("hardven_yes_token", "hardven_no_token"):
@@ -778,6 +827,9 @@ def board_unused(pairs: list, book: dict, filled_now: set, unmatched: list, now=
             st = _pin_dt(g.get("start") or "")
             if now and not (st and -12 * 3600 <= (st - now).total_seconds() <= 36 * 3600):
                 continue                              # a later week's NFL line Kalshi has not listed yet is no miss
+            if (now and st and st <= now and (frozenset(g["teams"]) in led_sets
+                                              or any(_game_id(t) in led_ids for t in g["teams"].values()))):
+                continue                              # paired before it started: Kalshi closing it is no miss
             b1, b2 = sorted(g["teams"])
             best, best_rank, best_s = None, None, -1
             for ev, rows in events.items():
@@ -1563,7 +1615,8 @@ def main() -> None:
                   f"({m['board']['league']}, {m['board']['start']}) - {m['why']}")
         kept_note += f" | {len(misses)} on Pinnacle's board left unpaired (pair_misses.jsonl)"
     try:                                       # best-effort, like board_misses
-        unused = board_unused(pairs, book, filled_now, unmatched, now=_pin_dt(now_iso))
+        unused = board_unused(pairs, book, filled_now, unmatched, now=_pin_dt(now_iso),
+                              ever_paired=_ledger_games(Path(args.pairs).resolve().parent.parent / "pair_ledger.jsonl"))
     except Exception as ex:
         unused = []
         print(f"[PAIR] unpaired-board check skipped ({type(ex).__name__}: {ex})")

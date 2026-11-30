@@ -65,7 +65,13 @@ import sports as sports_cfg   # unified sport catalog (active sport ids default 
 from human_mouse import CURSOR
 import datetime as _dt
 
-REST_BASE = os.environ.get("PINNACLE_API_BASE", "https://api.arcadia.pinnacle.com/0.1")
+# Where a FEED DEAD capture goes (screenshot + URL/title/visible text per tab, see _capture_feed_dead), beside the
+# maintenance evidence in shots/maintenance/. At most FEED_SHOTS_MAX captures per outage (the backoff re-declares it
+# dead every 15/30/60 min, so a day-long outage stays a handful of files).
+FEED_SHOTS = Path(__file__).resolve().parent.parent / "shots" / "feed"
+FEED_SHOTS_MAX = 6
+
+REST_BASE =os.environ.get("PINNACLE_API_BASE", "https://api.arcadia.pinnacle.com/0.1")
 # GUEST API: same board structure (sports/leagues/matchups/markets, incl. price `designation`) served with ONLY
 # the public x-api-key — NO user session. Used for catalog/pairing so enumeration never depends on the authed
 # x-session (which may be stale, not-yet-captured in browser mode, or logged out). Authed REST is for live odds.
@@ -757,6 +763,16 @@ class PinnacleAdapter(BookAdapter):
         self._silence_backoff_sec = 0.0   # current backoff; 0 = not backing off. Doubles per silent retry.
         self._silence_suspect = False     # watchdog judged the feed silent -> quotes stop being stamped fresh
         self._silence_resume_task: Optional[asyncio.Task] = None
+        # FEED DEAD evidence + the all-clear (2026-11-30). On 11-29 the feed was silent 22:37-00:01 UTC and Discord got
+        # three "feed silent" lines, no picture (the screenshot was wired to maintenance closes only) and no word that
+        # it came back. _last_frame_ts is the last REAL frame (the watchdog moves _ws_last_msg_ts at every forced
+        # reconnect); _feed_dead_alerted survives a window boundary so the all-clear is never lost; _feed_dead_shots
+        # counts this outage's captures (Discord gets the first, the disk at most FEED_SHOTS_MAX).
+        self._last_frame_ts = 0.0
+        self._feed_dead_alerted = False
+        self._feed_dead_spanned_dark = False   # the outage ran into a scheduled close (its length is then meaningless)
+        self._feed_dead_shots = 0
+        self._feed_capture_task: Optional[asyncio.Task] = None
         self._silence_giveup_cycles = int(os.environ.get("PINNACLE_WS_SILENCE_GIVEUP_CYCLES", "2"))
         self._silence_backoff_min = float(os.environ.get("PINNACLE_WS_SILENCE_BACKOFF_MIN", "15"))
         self._silence_backoff_cap = float(os.environ.get("PINNACLE_WS_SILENCE_BACKOFF_MAX_MIN", "60"))
@@ -1752,6 +1768,8 @@ class PinnacleAdapter(BookAdapter):
         self._session_ready = False
         if self._silence_resume_task is not None and not self._silence_resume_task.done():
             self._silence_resume_task.cancel()            # dark: no retry until the next open
+        if self._feed_dead_alerted:
+            self._feed_dead_spanned_dark = True           # the all-clear will come at the next open; say so then
         self._give_up_ws("scheduled dark window", clean=True)
         # Stand the tab manager down too. The browser is already stopped by the time this hook runs, so its
         # tabs are gone — stop() only needs to cancel the loop and forget them (it tolerates dead pages).
@@ -2296,12 +2314,49 @@ class PinnacleAdapter(BookAdapter):
               flush=True)
         self._notify_bg(f"📡 **Pinnacle feed silent** through {self._silence_giveup_cycles} reconnect cycles "
                         f"({acks}). Socket down; retrying once in {mins:.0f} min.")
+        self._feed_dead_alerted = True                    # -> one "feed back" line when frames return
+        self._feed_dead_shots += 1
         try:
             if self._silence_resume_task is not None and not self._silence_resume_task.done():
                 self._silence_resume_task.cancel()
             self._silence_resume_task = asyncio.create_task(self._silence_resume(self._silence_backoff_sec))
         except RuntimeError:
             pass                                          # no running loop (tests) - the next window open resets
+        if self._feed_dead_shots <= FEED_SHOTS_MAX:
+            try:
+                self._feed_capture_task = asyncio.create_task(
+                    self._capture_feed_dead(first=self._feed_dead_shots == 1, quiet=quiet, acks=acks))
+            except RuntimeError:
+                pass
+
+    async def _capture_feed_dead(self, first: bool, quiet: float, acks: str) -> None:
+        """What the browser showed when the feed was declared dead: a screenshot plus URL / title / visible text of
+        every tab into shots/feed/, with the feed counters at that moment. Discord gets the outage's FIRST picture
+        (its feed-silent line has already gone; later ones in the same outage are kept on disk only). Local only -
+        a screenshot and the DOM text, no request to the site. Never raises."""
+        try:
+            pages = getattr(self._browser, "open_pages", lambda: [])() if self._browser is not None else []
+            if not pages:
+                return
+            extra = (f"feed: silent {quiet:.0f}s, FEED DEAD #{self._feed_dead_shots} of this outage | "
+                     f"WS msgs live={self._ws_live_msgs}/pre={self._ws_pre_msgs} | {acks}")
+            await maintenance.capture_pages(
+                pages, folder=FEED_SHOTS, tag="PINNACLE WS",
+                caption="📡 what the Pinnacle tab showed when the feed went silent" if first else None, extra=extra)
+        except Exception as ex:
+            print(f"[PINNACLE WS] feed-dead capture skipped ({type(ex).__name__}: {ex})", flush=True)
+
+    def _notify_threadsafe(self, message: str) -> None:
+        """_notify_bg from ANY thread. paho's callbacks (_on_message) run off the event loop, where send_bg finds no
+        running loop and silently drops the message. Never raises."""
+        try:
+            loop = self._loop
+            if loop is not None and not loop.is_closed():
+                loop.call_soon_threadsafe(self._notify_bg, message)
+            else:
+                self._notify_bg(message)
+        except Exception:
+            pass
 
     async def _silence_resume(self, delay: float) -> None:
         """One reconnect after the backoff. If the window has closed meanwhile the next open resets the latches
@@ -2536,7 +2591,9 @@ class PinnacleAdapter(BookAdapter):
             self._ws_live_msgs += 1
         else:
             self._ws_pre_msgs += 1
-        self._ws_last_msg_ts = time.time()
+        now_ts = time.time()
+        prev_frame, self._last_frame_ts = self._last_frame_ts, now_ts
+        self._ws_last_msg_ts = now_ts
         if self._silence_suspect or self._silence_cycles or self._silence_backoff_sec:
             # A frame is the only proof the feed is back. Everything the watchdog escalated resets here.
             self._silence_suspect = False
@@ -2544,6 +2601,17 @@ class PinnacleAdapter(BookAdapter):
             self._silence_backoff_sec = 0.0
             print("[PINNACLE WS] frames flowing again - silence state cleared, quotes stamp fresh from here.",
                   flush=True)
+        if self._feed_dead_alerted:
+            # The all-clear for a "feed silent" line already in Discord. Outside the block above on purpose: a window
+            # open resets the silence state, and the all-clear must still go out when the next window brings frames.
+            self._feed_dead_alerted = False
+            self._feed_dead_shots = 0
+            if self._feed_dead_spanned_dark:
+                gap = " at the window open (the outage ran into the scheduled close, so its length is unknown)"
+            else:
+                gap = f" after {(now_ts - prev_frame) / 60:.0f} min without a frame" if prev_frame else ""
+            self._feed_dead_spanned_dark = False
+            self._notify_threadsafe(f"📡 **Pinnacle feed back**{gap} - quotes are fresh again.")
         try:
             self._apply(data, live, topic)
         except Exception as ex:

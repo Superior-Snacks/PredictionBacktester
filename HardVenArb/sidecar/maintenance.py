@@ -210,10 +210,18 @@ def _evidence(code: int, source: str, resp) -> tuple[str, str]:
         return "", ""
 
 
-async def capture_pages(pages, timeout: float = 20.0) -> list[str]:
+async def capture_pages(pages, timeout: float = 20.0, folder: Path | None = None,
+                        caption: str | None = "🛠️ what Pinnacle showed when the maintenance latch fired",
+                        tag: str = "PINNACLE MAINT", extra: str = "") -> list[str]:
     """Screenshot every open tab, with its URL, title and visible text beside it, before a maintenance close
     takes the browser down; the first screenshot goes to Discord. Best-effort: never raises, gives up after
-    `timeout` seconds so a hung page cannot hold the close."""
+    `timeout` seconds so a hung page cannot hold the close.
+
+    Also used for a dead odds feed (pinnacle_adapter, 2026-11-30): `folder` (default SHOTS), the Discord `caption`
+    (None = keep the files, post nothing), the log `tag`, and `extra` lines written into each tab's .txt (the feed
+    counters at that moment). Local only: a screenshot and the DOM text, no request to the site."""
+    where = folder or SHOTS
+
     async def run() -> list[str]:
         out = []
         stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
@@ -221,8 +229,11 @@ async def capture_pages(pages, timeout: float = 20.0) -> list[str]:
             try:
                 if page.is_closed():
                     continue
-                SHOTS.mkdir(parents=True, exist_ok=True)
-                png = SHOTS / f"{stamp}_tab{i}.png"
+                where.mkdir(parents=True, exist_ok=True)
+                png, n = where / f"{stamp}_tab{i}.png", 1
+                while png.exists():                   # two captures in one second must not overwrite each other
+                    n += 1
+                    png = where / f"{stamp}_tab{i}_{n}.png"
                 await page.screenshot(path=str(png), full_page=False)
                 try:
                     title = await page.title()
@@ -232,20 +243,20 @@ async def capture_pages(pages, timeout: float = 20.0) -> list[str]:
                     text = await page.evaluate("() => (document.body && document.body.innerText) || ''")
                 except Exception:
                     text = ""
-                png.with_suffix(".txt").write_text(f"url: {page.url}\ntitle: {title}\n\nvisible text (first 4000 "
-                                                   f"chars):\n{str(text)[:4000]}\n", encoding="utf-8")
-                print(f"[PINNACLE MAINT] screenshot -> {_rel(str(png))} ({title or page.url})", flush=True)
+                png.with_suffix(".txt").write_text(f"url: {page.url}\ntitle: {title}\n" + (f"{extra}\n" if extra else "")
+                                                   + f"\nvisible text (first 4000 chars):\n{str(text)[:4000]}\n",
+                                                   encoding="utf-8")
+                print(f"[{tag}] screenshot -> {_rel(str(png))} ({title or page.url})", flush=True)
                 out.append((str(png), title or page.url))
             except Exception as ex:
-                print(f"[PINNACLE MAINT] screenshot of tab {i} failed ({type(ex).__name__}: {ex})", flush=True)
-        if out and _notify and _notify.enabled:
-            await _notify.send_file(f"🛠️ what Pinnacle showed when the maintenance latch fired: {out[0][1][:200]}",
-                                    out[0][0])
+                print(f"[{tag}] screenshot of tab {i} failed ({type(ex).__name__}: {ex})", flush=True)
+        if out and caption and _notify and _notify.enabled:
+            await _notify.send_file(f"{caption}: {out[0][1][:200]}", out[0][0])
         return [p for p, _ in out]
     try:
         return await asyncio.wait_for(run(), timeout)
     except Exception as ex:
-        print(f"[PINNACLE MAINT] page capture gave up ({type(ex).__name__})", flush=True)
+        print(f"[{tag}] page capture gave up ({type(ex).__name__})", flush=True)
         return []
 
 

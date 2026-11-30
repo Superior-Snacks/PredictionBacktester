@@ -115,6 +115,34 @@ check("with `now`: a game in the next 36h and one started up to 12h ago are repo
 check("with `now`: next week's NFL line (Kalshi may not list it yet) is not", "23" not in HU, HU)
 check("with `now`: a game that started 15h ago is not", "24" not in HU, HU)
 
+print("\n[1b] a STARTED game an earlier run paired is no miss (2026-11-29 21:05: 8 finished games went to Discord)")
+led = Path(tempfile.mkdtemp(prefix="ledger_")) / "pair_ledger.jsonl"
+led.write_text("\n".join(json.dumps(r) for r in [
+    {"ticker": "KXNCAAMBGAME-26NOV29QUINYALE-QUIN", "yes_token": "493:31:home", "no_token": "493:31:away", "stored_name": "quinnipiac"},
+    {"ticker": "KXNCAAMBGAME-26NOV29QUINYALE-YALE", "yes_token": "493:31:away", "no_token": "493:31:home", "stored_name": "yale"},
+    # paired to the PRE-MATCH id; the board now lists the game in play under its own id (32)
+    {"ticker": "KXNCAAMBGAME-26NOV29DAVFAU-DAV", "yes_token": "493:3200:home", "no_token": "493:3200:away", "stored_name": "davidson"},
+    {"ticker": "KXNCAAMBGAME-26NOV29DAVFAU-FAU", "yes_token": "493:3200:away", "no_token": "493:3200:home", "stored_name": "florida atlantic"},
+    {"ticker": "KXNCAAMBGAME-26NOV29IUINTLSA-TLSA", "yes_token": "493:34:home", "no_token": "493:34:away", "stored_name": "tulsa"},
+]) + "\nnot json\n", encoding="utf-8")
+LG = P._ledger_games(led)
+check("_ledger_games: ids from both tokens, a malformed line skipped", {"31", "3200", "34"} <= LG[0], LG[0])
+check("_ledger_games: a game's two names come together", frozenset({"davidson", "florida atlantic"}) in LG[1], LG[1])
+check("_ledger_games: a game with one side recorded gives no name pair", not any("tulsa" in s for s in LG[1]), LG[1])
+check("_ledger_games: a missing file -> empty", P._ledger_games(led.with_name("nope.jsonl")) == (set(), set()))
+NOW2 = P._pin_dt("2026-11-29T21:05:25Z")
+LB = book_of(game("31", "quinnipiac", "yale", "2026-11-29T19:00:00Z"),                  # started, paired earlier -> not
+             game("32", "davidson", "florida atlantic", "2026-11-29T19:00:00Z"),        # started, in-play id, by names -> not
+             game("33", "canisius", "illinois chicago", "2026-11-29T18:30:00Z"),        # started, NEVER paired -> reported
+             game("34", "iu indianapolis", "tulsa", "2026-11-30T01:00:00Z"))            # paired once, lost BEFORE the start -> reported
+LU = {u["game"] for u in P.board_unused(pairs, LB, set(), [], now=NOW2, ever_paired=LG)}
+check("a started game paired by an earlier run is not reported (by id)", "31" not in LU, LU)
+check("...nor its in-play listing under another id (by the two names)", "32" not in LU, LU)
+check("a started game NO run ever paired is still reported", "33" in LU, LU)
+check("a game that lost its pair BEFORE its start is still reported", "34" in LU, LU)
+check("without the ledger, all four are reported (the old behaviour)",
+      {u["game"] for u in P.board_unused(pairs, LB, set(), [], now=NOW2)} == {"31", "32", "33", "34"})
+
 print("\n[2] the Discord line: once per game, never on a failed send, off by switch")
 sent: list = []
 ok_box = {"ok": True}

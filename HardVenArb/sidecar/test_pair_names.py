@@ -114,20 +114,51 @@ for k, b in [("UTSA", "Texas San Antonio"), ("Saint Mary's", "Saint Marys CA"), 
              ("Grambling St.", "Grambling State"), ("Grambling St.", "Grambling"),
              ("Central Connecticut St.", "Central Connecticut State"), ("Central Connecticut St.", "Central Connecticut"),
              ("USC Upstate", "South Carolina Upstate"), ("USC Upstate", "USC Upstate"),
-             ("Purdue Fort Wayne", "Purdue Fort Wayne"), ("Purdue Fort Wayne", "Fort Wayne"),
              ("Texas A&M-Corpus Christi", "Texas A&M-Corpus Christi"), ("Texas A&M-Corpus Christi", "Texas A&M Corpus Christi"),
              ("Saint Joseph's", "Saint Josephs"), ("Saint Joseph's", "St. Joseph's"), ("Saint Joseph's", "Saint Joseph's"),
              # 11-27 15:56, caught by the unpaired-board log: Pinnacle's spelling and the long one
              ("UMBC", "MD Baltimore County"), ("UMBC", "Maryland Baltimore County"),
-             ("East Tennessee St.", "East Tenn State"), ("East Tennessee St.", "East Tennessee State")]:
+             ("East Tennessee St.", "East Tenn State"), ("East Tennessee St.", "East Tennessee State"),
+             # 11-28/29, the weekend's 8 unpaired games: Pinnacle's spelling (and the long one where a part covers both)
+             ("Cal State Fullerton", "CS Fullerton"), ("Cal State Fullerton", "Cal State Fullerton"),
+             ("UC Irvine", "Cal Irvine"), ("UC Irvine", "UC Irvine"),
+             ("Purdue Fort Wayne", "IPFW"), ("IU Indy", "IU Indianapolis"),
+             ("UMass", "Massachusetts"), ("UIC", "Illinois Chicago"), ("UIC", "Illinois-Chicago"),
+             ("Southeast Missouri St.", "SE Missouri State"), ("Kansas City", "UMKC"), ("Louisiana", "UL Lafayette"),
+             # their opponents, already fine by containment - must stay fine
+             ("Weber St.", "Weber State"), ("Seattle", "Seattle U"), ("McNeese", "McNeese State"), ("Canisius", "Canisius"),
+             ("Loyola Chicago", "Loyola Chicago"), ("Wofford", "Wofford"), ("Tulsa", "Tulsa")]:
     folded = P._canon_team(_norm(k), NCAA)
     sim = _team_sim(folded, _book_name(b))
     check(f"{k!r} -> {b!r}", sim == 100, f"folded {folded!r}, score {sim}")
 for k, b in [("Penn", "Penn State"), ("Saint Mary's", "Mount St. Mary's"), ("UTSA", "Texas"),
              ("UNC Wilmington", "North Carolina"), ("UMBC", "Maryland"), ("East Tennessee St.", "Tennessee"),
-             ("East Tennessee St.", "Tennessee State")]:
+             ("East Tennessee St.", "Tennessee State"),
+             ("Louisiana", "UL Monroe"), ("Louisiana", "Lafayette"), ("Louisiana-Monroe", "UL Lafayette"),
+             ("Lafayette", "UL Monroe"), ("Kansas City", "Kansas"), ("Kansas City", "Kansas State"),
+             ("Southeast Missouri St.", "Missouri State"), ("Southeast Missouri St.", "Missouri"),
+             ("UIC", "Illinois"), ("UC Irvine", "UC Riverside"), ("Cal State Fullerton", "Cal State Northridge"),
+             ("IU Indy", "Indiana"), ("IU Indy", "Indiana State"), ("UMass", "Massachusetts Lowell")]:
     sim = _team_sim(P._canon_team(_norm(k), NCAA), _book_name(b))
+    if (k, b) == ("UMass", "Massachusetts Lowell"):
+        # containment DOES hold here (one name inside the other, like Florida / Florida State) - the exact name decides
+        check("'UMass' -> Massachusetts, not Massachusetts Lowell (exact name)",
+              P._pick_yes_team(P._canon_team("umass", NCAA), [_book_name("Massachusetts Lowell"),
+                               _book_name("Massachusetts")], NCAA) == "massachusetts")
+        continue
     check(f"{k!r} is NOT {b!r}", sim < 100, f"score {sim}")
+check("college 'kansas city' -> umkc", P._canon_team("kansas city", NCAA) == "umkc")
+check("MLB 'kansas city' stays kansas city (the Royals; basketball-only alias)",
+      P._canon_team("kansas city", "KXMLBGAME-X-Y") == "kansas city")
+check("NFL 'kc chiefs' still expands to kansas city chiefs", P._canon_team("kc chiefs", "KXNFLGAME-X-Y") == "kansas city chiefs")
+check("'louisiana' outside basketball is unchanged", P._canon("louisiana") == "louisiana")
+check("college 'louisiana monroe' still -> ul monroe", P._canon_team("louisiana monroe", NCAA) == "ul monroe")
+check("YES 'louisiana' -> UL Lafayette, not McNeese State",
+      P._pick_yes_team(P._canon_team("louisiana", NCAA), [_book_name("McNeese State"), _book_name("UL Lafayette")], NCAA)
+      == "ul lafayette")
+check("YES 'mcneese' -> McNeese State",
+      P._pick_yes_team(P._canon_team("mcneese", NCAA), [_book_name("McNeese State"), _book_name("UL Lafayette")], NCAA)
+      == "mcneese state")
 check("college 'oakland' stays oakland (the MLB alias skipped)", P._canon_team("oakland", NCAA) == "oakland")
 check("NBA 'sacramento' stays sacramento", P._canon_team("sacramento", "KXNBAGAME-X-Y") == "sacramento")
 check("MLB 'oakland' is still the Athletics", P._canon_team("oakland", "KXMLBGAME-X-Y") == "athletics")
@@ -150,6 +181,14 @@ check("'UMBC' does NOT agree with George Washington", not agree(NCAA, "UMBC", "G
 check("YES 'umbc' -> MD Baltimore County, not George Washington",
       P._pick_yes_team(P._canon_team("umbc", NCAA), [_book_name("MD Baltimore County"), _book_name("George Washington")],
                        NCAA) == "md baltimore county")
+for k, b in [("UMass", "Massachusetts"), ("Kansas City", "UMKC"), ("Louisiana", "UL Lafayette"), ("UIC", "Illinois Chicago"),
+             ("IU Indy", "IU Indianapolis"), ("UC Irvine", "Cal Irvine"), ("Cal State Fullerton", "CS Fullerton"),
+             ("Purdue Fort Wayne", "IPFW"), ("Southeast Missouri St.", "SE Missouri State")]:
+    check(f"{k!r} agrees with {b}", agree(NCAA, k, b))
+for k, b in [("Louisiana", "UL Monroe"), ("Louisiana", "McNeese State"), ("Kansas City", "SE Missouri State"),
+             ("UIC", "Canisius"), ("UMass", "Loyola Chicago"), ("IU Indy", "Tulsa")]:
+    check(f"{k!r} does NOT agree with {b}", not agree(NCAA, k, b))
+check("outside basketball 'Kansas City' is no alias evidence for UMKC", not agree("KXMLBGAME-X-Y", "Kansas City", "UMKC"))
 check("a token match still agrees ('Oakland' / Oakland)", agree(NCAA, "Oakland", "Oakland"))
 check("no alias, no shared token -> disagrees ('Towson' / Pennsylvania)", not agree(NCAA, "Towson", "Pennsylvania"))
 check("outside basketball an alias does not count ('UCF', tennis)", not agree("KXATPMATCH-X-Y", "UCF", "Central Florida"))
