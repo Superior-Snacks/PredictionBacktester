@@ -166,16 +166,18 @@ def forward_line(root: str, today: "dt.date | None" = None) -> str:
     return ("🧪 " + s[-1]) if s else ""
 
 
-def kept_line(root: str) -> str:
+def kept_line(root: str, hours: int = 24) -> str:
     """KEPT PAIRS, ONE LINE WITH THE END-OF-DAY DROP (2026-11-12). The pairing run now keeps a paired market whose
     match is waiting for court time instead of emptying it; pair_kept_report.py audits those rows. Last 24h: kept,
     priced in-play while kept, re-pointed, released by the age cap, fills - and a warning when a kept market's
-    served price disagreed with Kalshi's. Never raises: a failed audit is one line, not a missing post."""
+    served price disagreed with Kalshi's (the line then starts with ⚠). Never raises: a failed audit is one line,
+    not a missing post. `hours` = 168 for the weekly drop."""
     path = os.path.join(root, "pair_kept_report.py")
     if not os.path.exists(path):
         return ""
     try:
-        p = subprocess.run([sys.executable, path, "--hours", "24", "--line"], cwd=root, capture_output=True, timeout=600)
+        p = subprocess.run([sys.executable, path, "--hours", str(hours), "--line"], cwd=root, capture_output=True,
+                           timeout=600)
     except Exception as e:
         return f"📌 kept pairs: could not run ({type(e).__name__})"
     s = (p.stdout or b"").decode("utf-8", "replace").strip().splitlines()
@@ -215,13 +217,15 @@ def reminders_due(root: str, today: "dt.date | None" = None) -> list:
 DAY_ROLLOVER_H = 4
 
 
-def fills_line(root: str, now: "dt.datetime | None" = None) -> str:
+def fills_line(root: str, now: "dt.datetime | None" = None, days: int = 1) -> str:
     """'live fills: N total · today M filled of K attempts'. Counts, not money: the operator reads this
-    channel every two days on purpose, and a daily P&L number is exactly what they asked to keep out of it."""
+    channel every two days on purpose, and a daily P&L number is exactly what they asked to keep out of it.
+    `days` = 7 for the weekly drop: the last seven session days, today included."""
     import csv, glob
     total = 0; today_f = 0; today_a = 0
     shift = dt.timedelta(hours=DAY_ROLLOVER_H)
     today = ((now or dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)) - shift).date()
+    first = today - dt.timedelta(days=max(1, days) - 1)
     for f in glob.glob(os.path.join(root, "EvLive_*.csv")):
         try:
             for r in csv.DictReader(io.open(f, encoding="utf-8", errors="replace")):
@@ -235,14 +239,73 @@ def fills_line(root: str, now: "dt.datetime | None" = None) -> str:
                     d = None
                 if fc >= 1:
                     total += 1
-                if d == today:
+                if d is not None and first <= d <= today:
                     today_a += 1
                     if fc >= 1:
                         today_f += 1
         except OSError:
             continue
     rate = f" ({100.0 * today_f / today_a:.0f}%)" if today_a else ""
-    return f"🧾 live fills: **{total}** total · today **{today_f}** filled of {today_a} attempt(s){rate}"
+    when = "today" if days <= 1 else f"last {days} days"
+    return f"🧾 live fills: **{total}** total · {when} **{today_f}** filled of {today_a} attempt(s){rate}"
+
+
+# THE END-OF-DAY DROP IS WEEKLY (user, 2026-11-30: "let's just fully move the report to only post on mondays to limit
+# temptations"). The bot still fires `--full --label "final block <day>"` after every day's last block, <day> being the
+# session's day (04:00 rollover). Only SUNDAY's session posts the report: its last block closes after midnight, so the
+# drop lands early Monday with the whole week in it - fills counted over 7 days, kept pairs audited over 7 days. Every
+# other night runs NO report (the radar posts after each window keep ev_settlements.jsonl current) and posts only what
+# carries no P&L and should not wait a week: a kept-pairs WARNING (that line starts with ⚠) and a due reminder.
+# `ev resolve` (label "on request") always posts in full. EV_REPORT_WEEKDAY = the session weekday that posts (mon..sun
+# or 0..6, default sun), "daily" = every night as before. Read from the environment, else .env: this script runs as a
+# fresh process each time, so a change needs no restart.
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def report_weekday(env_path: str) -> "int | None":
+    """The session weekday whose end-of-day drop posts the full report (0=Mon..6=Sun); None = every night."""
+    v = (os.environ.get("EV_REPORT_WEEKDAY") or "").strip()
+    if not v and os.path.exists(env_path):
+        for line in io.open(env_path, encoding="utf-8", errors="replace"):
+            m = re.match(r'\s*(?:export\s+)?EV_REPORT_WEEKDAY\s*=\s*["\']?([^"\'\s#]+)', line)
+            if m:
+                v = m.group(1)
+    v = v.lower()
+    if v in ("daily", "all", "every"):
+        return None
+    if v[:3] in WEEKDAYS:
+        return WEEKDAYS.index(v[:3])
+    if v.isdigit() and 0 <= int(v) <= 6:
+        return int(v)
+    return 6                                    # default: Sunday's session, which lands early Monday
+
+
+def drop_day(label: str) -> "dt.date | None":
+    """The session day of an end-of-day drop ('final block 2026-11-29'); None for anything else ('on request')."""
+    m = re.match(r"\s*final block (\d{4}-\d{2}-\d{2})\b", label or "")
+    try:
+        return dt.date.fromisoformat(m.group(1)) if m else None
+    except ValueError:
+        return None
+
+
+def quiet_night(root: str, day: "dt.date", weekday: int, dry: bool) -> int:
+    """A night the weekly drop does not post: no report, no counts - only a kept-pairs warning and due reminders."""
+    kept = kept_line(root)
+    lines = ([kept] if "⚠" in kept[:6] else []) + reminders_due(root)
+    print(f"[EV] weekly report: {day:%a %Y-%m-%d} is not the {WEEKDAYS[weekday].title()} session - no report tonight"
+          + (f"; {len(lines)} line(s) that should not wait:" if lines else "; nothing else to post."))
+    for line in lines:
+        print(line)
+    if dry or not lines:
+        return 0
+    url = load_webhook(os.path.join(root, ".env"))
+    if not url:
+        print("[DISCORD] DISCORD_WEBHOOK_URL not set - nothing posted.")
+        return 1
+    ok = all([post(url, line) for line in lines])
+    print("[DISCORD] posted." if ok else "[DISCORD] post FAILED.")
+    return 0 if ok else 1
 
 
 def digest(out: str) -> tuple[str, bool]:
@@ -598,6 +661,16 @@ def main() -> int:
         print("[DISCORD] posted." if ok else "[DISCORD] post FAILED.")
         return 0 if ok else 1
 
+    # THE WEEKLY GATE (see EV_REPORT_WEEKDAY), decided BEFORE the report runs, so a quiet night costs nothing.
+    weekly_day = None
+    if a.full and not a.radar and not a.section:
+        day = drop_day(a.label)
+        wd = report_weekday(os.path.join(a.root, ".env"))
+        if day is not None and wd is not None:
+            if day.weekday() != wd:
+                return quiet_night(a.root, day, wd, a.dry)
+            weekly_day = day
+
     def decode(b: bytes) -> str:
         # The report prints '±' and box-drawing; a Windows console may hand them back as cp1252.
         # Try utf-8 first, fall back rather than replacing them with question marks.
@@ -662,9 +735,10 @@ def main() -> int:
     # attachment, then one counts line (fills total / today), and nothing else. `ev digest` still gives
     # the digest on request.
     if a.full:
-        fl = fills_line(a.root)
+        weekly = weekly_day is not None
+        fl = fills_line(a.root, days=7 if weekly else 1)
         fwd = forward_line(a.root)
-        kept = kept_line(a.root)
+        kept = kept_line(a.root, hours=168 if weekly else 24)
         due = reminders_due(a.root)
         print(fl)
         if fwd:
@@ -680,7 +754,8 @@ def main() -> int:
             print("[DISCORD] DISCORD_WEBHOOK_URL not set - nothing posted.")
             return 1
         stamp = dt.datetime.now().strftime("%Y%m%d_%H%M")
-        head = (a.label + " — " if a.label else "") + f"full `--resolve` report ({len(out.splitlines())} lines)"
+        label = f"📅 weekly report, week to {weekly_day:%a %b %d}" if weekly else a.label
+        head = (label + " — " if label else "") + f"full `--resolve` report ({len(out.splitlines())} lines)"
         ok = post_file(url, head, f"ev_resolve_{stamp}.txt", out)
         if not ok:
             print("[DISCORD] attachment FAILED.")
