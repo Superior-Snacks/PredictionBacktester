@@ -235,3 +235,74 @@
 {"at": "2026-11-30T09:12:07Z", "run": {"misses": 0}}
 {"at": "2026-11-30T10:43:03Z", "run": {"misses": 0}}
 {"at": "2026-11-30T12:14:11Z", "run": {"misses": 0}}
+{"at": "2026-11-30T13:45:29Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ", "tickers": ["KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ", "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-ZAR"], "kalshi": "Zarate vs Bojicic Ono", "players": ["bojicic ono", "zarate"], "board": {"token": "223021:1641388413:home", "league": "ATP Challenger Temuco - R1", "start": "2026-11-30T19:00:00Z", "names": ["carlos maria zarate", "luka ono"]}, "why": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ  ['bojicic ono', 'zarate'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-11-30T13:45:29Z"}
+{"at": "2026-11-30T15:16:21Z", "run": {"misses": 2}}
+{"event_id": "KXATPCHALLENGERMATCH-26NOV30POKKAR", "tickers": ["KXATPCHALLENGERMATCH-26NOV30POKKAR-KAR", "KXATPCHALLENGERMATCH-26NOV30POKKAR-POK"], "kalshi": "Pokorny vs Karol", "players": ["karol", "pokorny"], "board": {"token": "301541:1641410226:home", "league": "ATP Challenger Trnava - R1", "start": "2026-11-30T13:11:34Z", "names": ["lukas pokorny", "milos karol"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-11-30T15:16:21Z"}
+{"event_id": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ", "tickers": ["KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ", "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-ZAR"], "kalshi": "Zarate vs Bojicic Ono", "players": ["bojicic ono", "zarate"], "board": {"token": "223021:1641388413:home", "league": "ATP Challenger Temuco - R1", "start": "2026-11-30T19:00:00Z", "names": ["carlos maria zarate", "luka ono"]}, "why": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ  ['bojicic ono', 'zarate'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-11-30T15:16:21Z"}
+{"at": "2026-11-30T16:47:15Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ", "tickers": ["KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ", "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-ZAR"], "kalshi": "Zarate vs Bojicic Ono", "players": ["bojicic ono", "zarate"], "board": {"token": "223021:1641388413:home", "league": "ATP Challenger Temuco - R1", "start": "2026-11-30T19:00:00Z", "names": ["carlos maria zarate", "luka ono"]}, "why": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ  ['bojicic ono', 'zarate'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-11-30T16:47:15Z"}
+{"at": "2026-11-30T18:18:12Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ", "tickers": ["KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ", "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-ZAR"], "kalshi": "Zarate vs Bojicic Ono", "players": ["bojicic ono", "zarate"], "board": {"token": "223021:1641388413:home", "league": "ATP Challenger Temuco - R1", "start": "2026-11-30T19:00:00Z", "names": ["carlos maria zarate", "luka ono"]}, "why": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ  ['bojicic ono', 'zarate'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-11-30T18:18:12Z"}
+{"at": "2026-11-30T19:49:09Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ", "tickers": ["KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ", "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-ZAR"], "kalshi": "Zarate vs Bojicic Ono", "players": ["bojicic ono", "zarate"], "board": {"token": "223021:1641398542:home", "league": "ATP Challenger Temuco - R1", "start": "2026-11-30T15:00:00Z", "names": ["carlos maria zarate", "luka ono"]}, "why": "KXATPCHALLENGERMATCH-26NOV30ZARBOJ-BOJ  ['bojicic ono', 'zarate'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-11-30T19:49:09Z"}
+{"at": "2026-11-30T21:20:09Z", "run": {"misses": 0}}
+{"at": "2026-11-30T22:51:10Z", "run": {"misses": 0}}
+{"at": "2026-12-01T00:22:06Z", "run": {"misses": 0}}
+{"at": "2026-12-01T01:53:07Z", "run": {"misses": 0}}
+{"at": "2026-12-01T03:24:06Z", "run": {"misses": 0}}
+{"at": "2026-12-01T04:55:06Z", "run": {"misses": 0}}
+{"at": "2026-12-01T06:25:55Z", "run": {"misses": 0}}
+{"at": "2026-12-01T07:56:57Z", "run": {"misses": 0}}
+{"at": "2026-12-01T09:28:02Z", "run": {"misses": 0}}
+{"at": "2026-12-01T10:59:06Z", "run": {"misses": 0}}
+{"at": "2026-12-01T12:30:08Z", "run": {"misses": 0}}
+{"at": "2026-12-01T14:01:12Z", "run": {"misses": 0}}
+{"at": "2026-12-01T15:32:16Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC01PALIVA", "tickers": ["KXATPCHALLENGERMATCH-26DEC01PALIVA-IVA", "KXATPCHALLENGERMATCH-26DEC01PALIVA-PAL"], "kalshi": "Paldanius vs Ivanov", "players": ["ivanov", "paldanius"], "board": {"token": "301541:1641443653:home", "league": "ATP Challenger Trnava - R1", "start": "2026-12-01T12:00:00Z", "names": ["ivan ivanov", "oskari paldanius"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-01T15:32:16Z"}
+{"at": "2026-12-01T17:03:17Z", "run": {"misses": 0}}
+{"at": "2026-12-01T18:34:16Z", "run": {"misses": 0}}
+{"at": "2026-12-01T20:05:08Z", "run": {"misses": 0}}
+{"at": "2026-12-01T21:36:19Z", "run": {"misses": 0}}
+{"at": "2026-12-01T23:07:23Z", "run": {"misses": 0}}
+{"at": "2026-12-02T00:38:28Z", "run": {"misses": 0}}
+{"at": "2026-12-02T02:09:40Z", "run": {"misses": 0}}
+{"at": "2026-12-02T03:40:49Z", "run": {"misses": 0}}
+{"at": "2026-12-02T05:11:57Z", "run": {"misses": 0}}
+{"at": "2026-12-02T06:43:05Z", "run": {"misses": 1}}
+{"event_id": "KXITFMATCH-26DEC02CASVAK", "tickers": ["KXITFMATCH-26DEC02CASVAK-CAS", "KXITFMATCH-26DEC02CASVAK-VAK"], "kalshi": "Castro vs Vakili", "players": ["castro", "vakili"], "board": {"token": "216197:1641507657:home", "league": "ITF Men Lima - R1", "start": "2026-12-02T17:00:00Z", "names": ["kian vakili", "leonel cesar castro"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-02T06:43:05Z"}
+{"at": "2026-12-02T09:44:30Z", "run": {"misses": 0}}
+{"at": "2026-12-02T12:45:46Z", "run": {"misses": 0}}
+{"at": "2026-12-02T14:16:52Z", "run": {"misses": 0}}
+{"at": "2026-12-02T15:47:55Z", "run": {"misses": 1}}
+{"event_id": "KXITFWMATCH-26DEC02DORZAN", "tickers": ["KXITFWMATCH-26DEC02DORZAN-DOR", "KXITFWMATCH-26DEC02DORZAN-ZAN"], "kalshi": "Dorofeeva-Rybas vs Zanolini", "players": ["dorofeeva rybas", "zanolini"], "board": {"token": "254422:1641507157:home", "league": "ITF Women Heraklion - R2", "start": "2026-12-02T13:56:00Z", "names": ["camilla zanolini", "felitsata dorofeeva rybas"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-02T15:47:55Z"}
+{"at": "2026-12-02T17:19:00Z", "run": {"misses": 0}}
+{"at": "2026-12-02T18:49:58Z", "run": {"misses": 0}}
+{"at": "2026-12-02T20:21:09Z", "run": {"misses": 1}}
+{"event_id": "KXITFWMATCH-26DEC02BURIVA", "tickers": ["KXITFWMATCH-26DEC02BURIVA-BUR", "KXITFWMATCH-26DEC02BURIVA-IVA"], "kalshi": "Burgic vs Ivanova", "players": ["burgic", "ivanova"], "board": {"token": "212058:1641517671:home", "league": "ITF Women Boca Raton - R1", "start": "2026-12-02T17:18:00Z", "names": ["dasha ivanova", "ema burgic"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-02T20:21:09Z"}
+{"at": "2026-12-02T21:52:09Z", "run": {"misses": 0}}
+{"at": "2026-12-02T23:23:09Z", "run": {"misses": 0}}
+{"at": "2026-12-03T00:54:07Z", "run": {"misses": 0}}
+{"at": "2026-12-03T02:25:22Z", "run": {"misses": 0}}
+{"at": "2026-12-03T03:56:30Z", "run": {"misses": 0}}
+{"at": "2026-12-03T05:28:36Z", "run": {"misses": 0}}
+{"at": "2026-12-03T08:30:55Z", "run": {"misses": 0}}
+{"at": "2026-12-03T10:01:59Z", "run": {"misses": 0}}
+{"at": "2026-12-03T11:33:03Z", "run": {"misses": 0}}
+{"at": "2026-12-03T13:04:07Z", "run": {"misses": 0}}
+{"at": "2026-12-03T14:35:06Z", "run": {"misses": 0}}
+{"at": "2026-12-03T16:06:06Z", "run": {"misses": 1}}
+{"event_id": "KXITFWMATCH-26DEC03GIBPUM", "tickers": ["KXITFWMATCH-26DEC03GIBPUM-GIB", "KXITFWMATCH-26DEC03GIBPUM-PUM"], "kalshi": "Gibbs vs pumar", "players": ["gibbs", "pumar"], "board": {"token": "216168:1641577004:home", "league": "ITF Women Lima - R16", "start": "2026-12-03T17:00:00Z", "names": ["kennedy gibbs", "stephanie pumar"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-03T16:06:06Z"}
+{"at": "2026-12-03T17:37:17Z", "run": {"misses": 0}}
+{"at": "2026-12-03T19:08:14Z", "run": {"misses": 0}}
+{"at": "2026-12-03T20:39:22Z", "run": {"misses": 0}}
+{"at": "2026-12-03T22:10:29Z", "run": {"misses": 0}}
+{"at": "2026-12-03T23:41:28Z", "run": {"misses": 1}}
+{"event_id": "KXITFWMATCH-26DEC03LOPSIE", "tickers": ["KXITFWMATCH-26DEC03LOPSIE-LOP", "KXITFWMATCH-26DEC03LOPSIE-SIE"], "kalshi": "Lopez vs Sieg", "players": ["lopez", "sieg"], "board": {"token": "212059:1641585552:home", "league": "ITF Women Boca Raton - R16", "start": "2026-12-03T17:00:00Z", "names": ["adla lopez", "madison sieg"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-03T23:41:28Z"}
+{"at": "2026-12-04T01:12:26Z", "run": {"misses": 0}}
+{"at": "2026-12-04T02:43:29Z", "run": {"misses": 0}}
+{"at": "2026-12-04T04:14:38Z", "run": {"misses": 0}}
+{"at": "2026-12-04T05:45:46Z", "run": {"misses": 0}}
+{"at": "2026-12-04T07:17:52Z", "run": {"misses": 0}}
+{"at": "2026-12-04T08:48:56Z", "run": {"misses": 0}}
+{"at": "2026-12-04T10:20:00Z", "run": {"misses": 0}}

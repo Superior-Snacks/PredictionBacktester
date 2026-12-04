@@ -100,59 +100,80 @@ _TEAM_ALIASES = {"a s": "athletics", "as": "athletics", "oakland": "athletics", 
                  "alliance sport alsace": "alsace",                # AS Alsace Gries-Souffel
                  "hermine nantes basket": "nantes",                # Nantes Atlantique
                  "rouen metropole basket": "rouen",                # Rouen
-                 "bc uniks kazan": "unics kazan",                  # UNICS Kazan
-                 # 2026-11-10 - US college basketball, Kalshi's school name vs Pinnacle's (guest league 493):
-                 "detroit mercy": "detroit",                       # Detroit
-                 "queens university": "queens",                    # Queens
-                 "ole miss": "mississippi",                        # Mississippi
-                 "southeastern louisiana": "se louisiana",         # SE Louisiana
-                 "southern university": "southern",                # Southern
-                 "louisiana monroe": "ul monroe",                  # UL - Monroe
-                 "maryland eastern shore": "md eastern shore",     # MD Eastern Shore
-                 "ucf": "central florida",                         # Central Florida
-                 # 2026-11-26 - the college-only shadow's first run (both listed, scored 28 and 84). Saint Mary's maps
-                 # to Pinnacle's FULL form: a bare "saint marys" is also inside a "Mount Saint Marys".
-                 "utsa": "texas san antonio",                      # Texas San Antonio
-                 "saint mary s": "saint marys ca",                 # Saint Marys CA
-                 # 2026-11-27 - the next day's board. "penn" is also inside "Penn State", so it maps to the full name.
-                 "unc wilmington": "nc wilmington",                # NC Wilmington (scored 60)
-                 "penn": "pennsylvania",                           # Pennsylvania
-                 # The same day, for Kalshi schools Pinnacle had NOT listed yet (none of its 308 college names on
-                 # record). Each target is a part of Kalshi's own name as well, so the game still pairs if Pinnacle
-                 # writes the school the way Kalshi does, and no other school's name contains it. Pinnacle writes
-                 # "NC Wilmington" / "NC State" / "SE Louisiana" / "Cal State Northridge".
-                 "unc asheville": "nc asheville",
-                 "unc greensboro": "nc greensboro",
-                 "umass lowell": "lowell",                         # UMass Lowell / Massachusetts Lowell
-                 "grambling st": "grambling",                      # Grambling State / Grambling
-                 "central connecticut st": "central connecticut",  # Central Connecticut (State)
-                 "usc upstate": "upstate",                         # USC Upstate / South Carolina Upstate
-                 "texas a m corpus christi": "corpus christi",     # Texas A&M Corpus Christi / A&M-Corpus Christi
-                 "saint joseph s": "joseph",                       # Saint Josephs / St. Joseph's
-                 # 2026-11-27 15:56 - the unpaired-board log's first real catches (pair_unused.jsonl). The target is in
-                 # the spelling Pinnacle used AND the long one ("East Tennessee State", "Maryland Baltimore County").
-                 "umbc": "baltimore county",                       # MD Baltimore County
-                 "east tennessee st": "east tenn",                 # East Tenn State
-                 # 2026-11-30 - the weekend's catches: 8 games Kalshi AND Pinnacle listed went unpaired on names alone
-                 # (pair_unused.jsonl 11-28/29, each confirmed on Kalshi's settled list). Pinnacle's spelling first;
-                 # where a part of it is also inside the long form, that part. Purdue Fort Wayne was a guess on 11-27
-                 # ("fort wayne"); Pinnacle writes IPFW, which shares nothing with it, so it follows the board.
-                 "cal state fullerton": "fullerton",               # CS Fullerton (scored 85)
-                 "uc irvine": "irvine",                            # Cal Irvine (84)
-                 "purdue fort wayne": "ipfw",                      # IPFW (37)
-                 "iu indy": "iu indianapolis",                     # IU Indianapolis (54)
-                 "umass": "massachusetts",                         # Massachusetts (44); the exact name beats Mass. Lowell
-                 "uic": "illinois chicago",                        # Illinois Chicago
-                 "southeast missouri st": "se missouri"}           # SE Missouri State
+                 "bc uniks kazan": "unics kazan"}                  # UNICS Kazan
 # One table serves every sport, and these are the MLB Athletics and White Sox: in basketball "oakland" is a college
 # (Oakland v Houston, 2026-11-27, never paired - it became "athletics") and "sacramento" an NBA city. Basketball
 # skips them (_bb_alias).
 _MLB_ONLY_ALIASES = frozenset({"a s", "as", "oakland", "sacramento", "chicago ws"})
-# ...and the reverse: college names that are a city or state in other sports. "Kansas City" is UMKC on the college
-# board but the Royals in Kalshi's MLB titles; "Louisiana" is UL Lafayette (Louisiana-Monroe has its own key, and
-# Lafayette College is plain "Lafayette"). Only basketball reads these (_bb_alias). Both 2026-11-30, as above.
-_BB_ONLY_ALIASES = {"kansas city": "umkc",                         # UMKC
-                    "louisiana": "ul lafayette"}                   # UL Lafayette
+# US COLLEGE BASKETBALL names are read by basketball ONLY (_bb_alias). They sat in _TEAM_ALIASES, which every sport
+# reads, until 2026-12-04, when "LIU" -> "long island" turned every Kalshi TENNIS title with a Liu in it into
+# "long island" (test_pair_tennis_names caught it before a run did; "penn" -> "pennsylvania" had the same latent
+# leak since 11-27). A school's short name can be a surname, so none of them is global. Also here: college names
+# that are a city or a state elsewhere - "Kansas City" is UMKC on the college board but the Royals in Kalshi's MLB
+# titles; "Louisiana" is UL Lafayette (Louisiana-Monroe has its own key, Lafayette College is plain "Lafayette").
+_BB_ONLY_ALIASES = {
+    # 2026-11-10 - US college basketball, Kalshi's school name vs Pinnacle's (guest league 493):
+    "detroit mercy": "detroit",                       # Detroit
+    "queens university": "queens",                    # Queens
+    "ole miss": "mississippi",                        # Mississippi
+    "southeastern louisiana": "se louisiana",         # SE Louisiana
+    "southern university": "southern",                # Southern
+    "louisiana monroe": "ul monroe",                  # UL - Monroe
+    "maryland eastern shore": "md eastern shore",     # MD Eastern Shore
+    "ucf": "central florida",                         # Central Florida
+    # 2026-11-26 - the college-only shadow's first run (both listed, scored 28 and 84). Saint Mary's maps
+    # to Pinnacle's FULL form: a bare "saint marys" is also inside a "Mount Saint Marys".
+    "utsa": "texas san antonio",                      # Texas San Antonio
+    "saint mary s": "saint marys ca",                 # Saint Marys CA
+    # 2026-11-27 - the next day's board. "penn" is also inside "Penn State", so it maps to the full name.
+    "unc wilmington": "nc wilmington",                # NC Wilmington (scored 60)
+    "penn": "pennsylvania",                           # Pennsylvania
+    # The same day, for Kalshi schools Pinnacle had NOT listed yet (none of its 308 college names on
+    # record). Each target is a part of Kalshi's own name as well, so the game still pairs if Pinnacle
+    # writes the school the way Kalshi does, and no other school's name contains it. Pinnacle writes
+    # "NC Wilmington" / "NC State" / "SE Louisiana" / "Cal State Northridge".
+    "unc asheville": "nc asheville",
+    "unc greensboro": "nc greensboro",
+    "umass lowell": "lowell",                         # UMass Lowell / Massachusetts Lowell
+    "grambling st": "grambling",                      # Grambling State / Grambling
+    "central connecticut st": "central connecticut",  # Central Connecticut (State)
+    "usc upstate": "upstate",                         # USC Upstate / South Carolina Upstate
+    "texas a m corpus christi": "corpus christi",     # Texas A&M Corpus Christi / A&M-Corpus Christi
+    "saint joseph s": "joseph",                       # Saint Josephs / St. Joseph's
+    # 2026-11-27 15:56 - the unpaired-board log's first real catches (pair_unused.jsonl). The target is in
+    # the spelling Pinnacle used AND the long one ("East Tennessee State", "Maryland Baltimore County").
+    "umbc": "baltimore county",                       # MD Baltimore County
+    "east tennessee st": "east tenn",                 # East Tenn State
+    # 2026-11-30 - the weekend's catches: 8 games Kalshi AND Pinnacle listed went unpaired on names alone
+    # (pair_unused.jsonl 11-28/29, each confirmed on Kalshi's settled list). Pinnacle's spelling first;
+    # where a part of it is also inside the long form, that part. Purdue Fort Wayne was a guess on 11-27
+    # ("fort wayne"); Pinnacle writes IPFW, which shares nothing with it, so it follows the board.
+    "cal state fullerton": "fullerton",               # CS Fullerton (scored 85)
+    "uc irvine": "irvine",                            # Cal Irvine (84)
+    "purdue fort wayne": "ipfw",                      # IPFW (37)
+    "iu indy": "iu indianapolis",                     # IU Indianapolis (54)
+    "umass": "massachusetts",                         # Massachusetts (44); the exact name beats Mass. Lowell
+    "uic": "illinois chicago",                        # Illinois Chicago
+    "southeast missouri st": "se missouri",           # SE Missouri State
+    # 2026-12-04 - the week's catches (pair_unused.jsonl 11-30..12-04, each Discord-alerted). Pinnacle's
+    # spelling, or a part of it also inside the long form. Pinnacle writes the UC campuses "Cal <campus>",
+    # so Santa Barbara and Davis (not listed yet) get the campus alone, which pairs any spelling.
+    "fdu": "fairleigh dickinson",                     # Fairleigh Dickinson (scored 26)
+    "university at albany": "albany",                 # Albany NY (80)
+    "hawai i": "hawaii",                              # Hawaii (92; Kalshi writes Hawai'i)
+    "boston university": "boston u",                  # Boston U (60), also inside the long form
+    "saint peter s": "peter s",                       # St Peter's (86)
+    "liu": "long island",                             # Long Island (31)
+    "uconn": "connecticut",                           # Connecticut (50); the exact name beats Central Conn.
+    "uc riverside": "riverside",                      # Cal Riverside (88)
+    "uc santa barbara": "santa barbara",
+    "uc davis": "davis",
+    # "NC St." has no 3-letter word, so the orientation audit could not confirm the pair the matcher made
+    # (NC State v South Carolina, 12-01, cleared 15 runs running) - the gap UCF and Penn had on 11-27.
+    "nc st": "nc state",
+    # 2026-11-30, as above: a city / a state in other sports
+    "kansas city": "umkc",                         # UMKC
+    "louisiana": "ul lafayette"}                   # UL Lafayette
 
 
 def _canon(key: str) -> str:
