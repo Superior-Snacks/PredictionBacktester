@@ -901,9 +901,12 @@ internal static class Program
         var resolver = new SettlementResolver(kalshi);
         int alreadyKnown = resolver.Known.Values.Count(r => r.Terminal);
         var settled  = await resolver.ResolveAsync(tickers);
+        // "<Failed> failed" must stay the first "<n> failed" on this line: ev_report_discord.py's radar reads it there.
         Console.WriteLine($"[RESOLVE] {resolver.Fetched} fetched ({resolver.Archived} from Kalshi's historical archive), "
                         + $"{alreadyKnown} already on record, "
-                        + $"{resolver.Failed} failed; {settled.Values.Count(s => s.IsFinal)} final, "
+                        + $"{resolver.Failed} failed"
+                        + (resolver.Recovered > 0 ? $" ({resolver.Recovered} more answered on the retry)" : "")
+                        + $"; {settled.Values.Count(s => s.IsFinal)} final, "
                         + $"{settled.Values.Count(s => s.IsWalkover)} walkover, "
                         + $"{settled.Values.Count(s => s.IsGone)} gone from the venue.");
         Console.WriteLine($"[RESOLVE] permanent record: {resolver.Store.Path}");

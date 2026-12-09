@@ -361,6 +361,74 @@ public static class SelfTest
             finally { Console.SetOut(save); try { Directory.Delete(dir, true); } catch { } }
         }
 
+        // ── Settlement retry (2026-12-09) ─────────────────────────────────────────────────────────────────
+        // This machine's connection dropped ~1 request in 300 for most of a day, and the radar that ran in it went red
+        // over lookups a second try would have got. A pass now asks its failures once more and counts what still fails.
+        Console.WriteLine("\nSettlement retry (2026-12-09: a dropped connection turned the radar red)");
+        {
+            static Task<System.Text.Json.JsonDocument> Final(string result)
+                => Task.FromResult(System.Text.Json.JsonDocument.Parse(
+                    $"{{\"market\":{{\"status\":\"finalized\",\"result\":\"{result}\"}}}}"));
+            static Task<System.Text.Json.JsonDocument> Dropped()
+                => Task.FromException<System.Text.Json.JsonDocument>(new HttpRequestException(
+                    "An error occurred while sending the request.",
+                    new IOException("Unable to read data from the transport connection.",
+                                    new System.Net.Sockets.SocketException(10054))));
+            static Task<System.Text.Json.JsonDocument> NotFound()
+                => Task.FromException<System.Text.Json.JsonDocument>(
+                    new HttpRequestException("Kalshi GET 404", null, System.Net.HttpStatusCode.NotFound));
+
+            string dir = Path.Combine(Path.GetTempPath(), "kalshievbot_retry_" + Guid.NewGuid().ToString("N"));
+            var save = Console.Out;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var store = new SettlementStore(Path.Combine(dir, "ev_settlements.jsonl"));
+                var calls = new Dictionary<string, int>();
+                // B = a blip (no answer once, then final), D = down (never answers), F = fine, X = a 404 from both.
+                var res = new SettlementResolver(
+                    t =>
+                    {
+                        calls[t] = calls.GetValueOrDefault(t) + 1;
+                        return t switch
+                        {
+                            "B" => calls[t] == 1 ? Dropped() : Final("yes"),
+                            "D" => Dropped(),
+                            "F" => Final("no"),
+                            _   => NotFound(),
+                        };
+                    },
+                    _ => NotFound(),
+                    store) { RetryDelay = TimeSpan.Zero };
+                var log = new StringWriter();
+                Console.SetOut(log);
+                var got = res.ResolveAsync(new[] { "B", "D", "F", "X" }).GetAwaiter().GetResult();
+                Console.SetOut(save);
+
+                Check(got.TryGetValue("B", out var b) && b.IsFinal, "a lookup that failed once is banked by the retry");
+                Check(res.Failed == 1 && res.Recovered == 1,
+                      "Failed = markets still unanswered after the retry, counted once (not once per attempt)",
+                      $"failed {res.Failed}, recovered {res.Recovered}");
+                Check(calls.GetValueOrDefault("B") == 2 && calls.GetValueOrDefault("D") == 2
+                      && calls.GetValueOrDefault("F") == 1 && calls.GetValueOrDefault("X") == 1,
+                      "only the failures are asked again, once each (a 404 is an answer, not a failure)",
+                      string.Join(" ", calls.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}")));
+                Check(!got.ContainsKey("D") && got.TryGetValue("X", out var x) && x.IsGone,
+                      "the unanswered market is not written down; the 404 from both lookups is");
+                string text = log.ToString();
+                Check(text.Contains("<- SocketException") && text.Contains("still no answer for D"),
+                      "the log names the socket error underneath and the market still unanswered");
+            }
+            finally { Console.SetOut(save); try { Directory.Delete(dir, true); } catch { } }
+
+            string why = SettlementResolver.Why(new HttpRequestException("An error occurred while sending the request.",
+                             new IOException("Unable to read data", new System.Net.Sockets.SocketException(10054))));
+            Check(why.StartsWith("HttpRequestException: An error occurred") && why.Contains(" <- IOException: ")
+                  && why.Contains(" <- SocketException: "), "Why() names what is under 'An error occurred'", why);
+            Check(SettlementResolver.Why(new InvalidOperationException("x")) == "InvalidOperationException: x",
+                  "...and is the plain message when nothing is underneath");
+        }
+
         // ── Venue hold: Kalshi closed, its status, the closure log ───────────────────────────────────────
         Console.WriteLine("\nVenue hold (2026-11-05: Kalshi reopened at 10:00:00, the bot noticed at 10:17)");
         {

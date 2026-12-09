@@ -23,9 +23,14 @@ SAFE TO RUN WHILE THE BOT IS LIVE. `--resolve` is REST-only and never opens a We
 disturb the single Kalshi WS the bot holds. Both processes append to ev_settlements.jsonl; that was verified
 clean across concurrent runs (2265 lines, 0 malformed). The only real interaction is the shared REST rate
 limit, which is why the 429 count is surfaced above.
+
+RUN LOGS. Every report this script runs is kept for a week in report_logs/ (<mode>_<UTC time>.txt): the whole
+--resolve output, then everything this script printed after it - the radar it built, whether Discord took the
+post. The sidecar starts the radar with its output thrown away, so before this a red "settlement fetch(es)
+failed" post left nothing on the machine to say which lookups failed or why (2026-12-09).
 """
 from __future__ import annotations
-import argparse, io, os, re, subprocess, sys, urllib.error, urllib.request, json, datetime as dt
+import argparse, atexit, io, os, re, subprocess, sys, time, urllib.error, urllib.request, json, datetime as dt
 
 DEFAULT_EXE = os.path.join("KalshiEvBot", "bin", "report", "KalshiEvBot.exe")
 
@@ -342,7 +347,7 @@ def digest(out: str) -> tuple[str, bool]:
     # A resolve shares Kalshi's REST budget with the live bot - surface failures rather than hiding them.
     fetched = grab(out, r"^\[RESOLVE\] \d+ fetched.*$")
     if fetched:
-        fails = grab(out, r"(\d+) failed", 1)
+        fails = grab(fetched, r"(\d+) failed", 1)      # on THAT line - the [SETTLE] lines above it carry error text
         if fails and fails != "0":
             bad = True
             L.append(f"⚠️ `{fetched.strip()}`")
@@ -612,6 +617,95 @@ def chunk_blocks(text: str, limit: int = 1900, max_msgs: int = 0):
     return out
 
 
+# ── THE RUN'S OWN RECORD (2026-12-09) ─────────────────────────────────────────────────────────────────────
+# See RUN LOGS in the docstring. A week at ~5 runs a day of ~100-150 KB each is a few MB.
+REPORT_LOGS = "report_logs"
+REPORT_LOG_DAYS = 7
+
+
+class _Tee:
+    """A stream that writes to the console AND this run's log, so the script's own lines land in the record."""
+
+    def __init__(self, console, log):
+        self._console, self._log = console, log
+        self.encoding = "utf-8"
+
+    def write(self, s):
+        for st in (self._console, self._log):
+            try:
+                st.write(s)
+            except Exception:
+                pass
+        return len(s)
+
+    def flush(self):
+        for st in (self._console, self._log):
+            try:
+                st.flush()
+            except Exception:
+                pass
+
+    def isatty(self):
+        return False
+
+
+def report_log_mode(a) -> str:
+    """The run's kind, for its log's name: radar, section<N>, full or digest."""
+    if a.radar:
+        return "radar"
+    if a.section:
+        return "section" + re.sub(r"[^0-9a-z]", "", a.section.lower())
+    return "full" if a.full else "digest"
+
+
+def prune_report_logs(folder: str, now: dt.datetime, days: int = REPORT_LOG_DAYS) -> int:
+    """Delete the folder's .txt logs older than `days` (by file time). Returns how many went. Never raises."""
+    cutoff = (now - dt.timedelta(days=days)).timestamp()
+    gone = 0
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0
+    for name in names:
+        p = os.path.join(folder, name)
+        try:
+            if name.endswith(".txt") and os.path.isfile(p) and os.path.getmtime(p) < cutoff:
+                os.remove(p)
+                gone += 1
+        except OSError:
+            pass
+    return gone
+
+
+def start_run_log(root: str, mode: str, argv: list, now: "dt.datetime | None" = None):
+    """Open this run's log in report_logs/ and send stdout and stderr through it as well as to the console.
+
+    Returns the open file, for the caller to write the report's output into, or None if it cannot be written: a
+    missing log is never worth a missing post. Closed at exit, after any traceback has landed in it."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    folder = os.path.join(root, REPORT_LOGS)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        prune_report_logs(folder, now)
+        path = os.path.join(folder, f"{mode}_{now:%Y%m%dT%H%M%SZ}.txt")
+        fh = io.open(path, "w", encoding="utf-8", errors="replace", newline="\n")
+        fh.write(f"# ev_report_discord.py {' '.join(argv)}\n# started {now:%Y-%m-%d %H:%M:%S}Z\n")
+    except Exception as e:
+        print(f"[EV] no run log ({type(e).__name__}: {e}) - carrying on without one.")
+        return None
+
+    def _close():
+        try:
+            fh.write(f"# finished {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M:%S}Z\n")
+            fh.close()
+        except Exception:
+            pass
+    atexit.register(_close)
+    sys.stdout, sys.stderr = _Tee(sys.stdout, fh), _Tee(sys.stderr, fh)
+    print(f"[EV] run log -> {path}")
+    return fh
+
+
 def main() -> int:
     # The digest carries emoji so a bad run is visible at a glance in Discord, but a Windows console is
     # cp1252 and dies on them - the PREVIEW would crash while the POST (UTF-8 over HTTP) was perfectly fine.
@@ -687,9 +781,18 @@ def main() -> int:
             print(f"[FATAL] report build not found at {exe}\n"
                   f"        build it with: dotnet build KalshiEvBot/KalshiEvBot.csproj -o KalshiEvBot/bin/report")
             return 1
+        run_log = start_run_log(a.root, report_log_mode(a), sys.argv[1:])
         print(f"[EV] running {os.path.basename(exe)} --resolve (a few minutes)...")
+        t0 = time.monotonic()
         p = subprocess.run([exe, "--resolve"], cwd=a.root, capture_output=True)
         out = decode(p.stdout or b"") + decode(p.stderr or b"")
+        if run_log:
+            try:
+                run_log.write(f"# --resolve exit {p.returncode} after {time.monotonic() - t0:.0f}s, "
+                              f"{len(out.splitlines())} line(s):\n{out.rstrip()}\n# ---- end of --resolve ----\n")
+                run_log.flush()
+            except Exception:
+                pass
         if p.returncode != 0:
             print(f"[EV] --resolve exited {p.returncode}")
     if a.save:

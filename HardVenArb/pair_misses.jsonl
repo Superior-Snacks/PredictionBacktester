@@ -306,3 +306,103 @@
 {"at": "2026-12-04T07:17:52Z", "run": {"misses": 0}}
 {"at": "2026-12-04T08:48:56Z", "run": {"misses": 0}}
 {"at": "2026-12-04T10:20:00Z", "run": {"misses": 0}}
+{"at": "2026-12-04T11:51:01Z", "run": {"misses": 0}}
+{"at": "2026-12-04T13:22:08Z", "run": {"misses": 0}}
+{"at": "2026-12-04T14:53:23Z", "run": {"misses": 0}}
+{"at": "2026-12-04T16:24:34Z", "run": {"misses": 0}}
+{"at": "2026-12-04T17:55:32Z", "run": {"misses": 0}}
+{"at": "2026-12-04T19:26:25Z", "run": {"misses": 0}}
+{"at": "2026-12-04T20:57:29Z", "run": {"misses": 0}}
+{"at": "2026-12-04T22:28:28Z", "run": {"misses": 0}}
+{"at": "2026-12-04T23:59:29Z", "run": {"misses": 0}}
+{"at": "2026-12-05T01:30:36Z", "run": {"misses": 0}}
+{"at": "2026-12-05T03:01:38Z", "run": {"misses": 0}}
+{"at": "2026-12-05T04:32:44Z", "run": {"misses": 0}}
+{"at": "2026-12-05T06:03:36Z", "run": {"misses": 0}}
+{"at": "2026-12-05T07:34:43Z", "run": {"misses": 0}}
+{"at": "2026-12-05T09:05:49Z", "run": {"misses": 0}}
+{"at": "2026-12-05T10:36:36Z", "run": {"misses": 0}}
+{"at": "2026-12-05T12:07:39Z", "run": {"misses": 0}}
+{"at": "2026-12-05T13:38:35Z", "run": {"misses": 0}}
+{"at": "2026-12-05T15:09:38Z", "run": {"misses": 0}}
+{"at": "2026-12-05T16:40:54Z", "run": {"misses": 1}}
+{"event_id": "KXITFWMATCH-26DEC05BRAZAN", "tickers": ["KXITFWMATCH-26DEC05BRAZAN-BRA", "KXITFWMATCH-26DEC05BRAZAN-ZAN"], "kalshi": "Brancaccio vs Zantedeschi", "players": ["brancaccio", "zantedeschi"], "board": {"token": "226535:1641725365:home", "league": "ITF Women Punta Cana - SF", "start": "2026-12-05T16:00:00Z", "names": ["aurora zantedeschi", "nuria brancaccio"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-05T16:40:54Z"}
+{"at": "2026-12-05T18:12:06Z", "run": {"misses": 0}}
+{"at": "2026-12-05T19:43:05Z", "run": {"misses": 0}}
+{"at": "2026-12-05T21:14:16Z", "run": {"misses": 0}}
+{"at": "2026-12-05T22:45:17Z", "run": {"misses": 0}}
+{"at": "2026-12-06T00:16:18Z", "run": {"misses": 0}}
+{"at": "2026-12-06T01:47:22Z", "run": {"misses": 0}}
+{"at": "2026-12-06T03:18:26Z", "run": {"misses": 0}}
+{"at": "2026-12-06T04:49:32Z", "run": {"misses": 0}}
+{"at": "2026-12-06T06:21:38Z", "run": {"misses": 0}}
+{"at": "2026-12-06T07:53:44Z", "run": {"misses": 0}}
+{"at": "2026-12-06T09:24:36Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC06ARGCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG", "KXATPCHALLENGERMATCH-26DEC06ARGCAM-CAM"], "kalshi": "Argolo vs Camargo Lima", "players": ["argolo", "camargo lima"], "board": {"token": "198775:1641797964:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-06T17:00:00Z", "names": ["enzo lima", "felipe argolo"]}, "why": "KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG  ['argolo', 'camargo lima'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-06T09:24:36Z"}
+{"at": "2026-12-06T10:55:37Z", "run": {"misses": 0}}
+{"at": "2026-12-06T12:26:39Z", "run": {"misses": 0}}
+{"at": "2026-12-06T13:57:44Z", "run": {"misses": 2}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC06ARGCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG", "KXATPCHALLENGERMATCH-26DEC06ARGCAM-CAM"], "kalshi": "Argolo vs Camargo Lima", "players": ["argolo", "camargo lima"], "board": {"token": "198775:1641797964:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-06T17:00:00Z", "names": ["enzo lima", "felipe argolo"]}, "why": "KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG  ['argolo', 'camargo lima'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-06T13:57:44Z"}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC06SPEHRA", "tickers": ["KXATPCHALLENGERMATCH-26DEC06SPEHRA-HRA", "KXATPCHALLENGERMATCH-26DEC06SPEHRA-SPE"], "kalshi": "Sperle vs Hrazdil", "players": ["hrazdil", "sperle"], "board": {"token": "301539:1641795300:home", "league": "ATP Challenger Trnava - Qualifiers", "start": "2026-12-06T12:22:01Z", "names": ["jan hrazdil", "john sperle"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-06T13:57:44Z"}
+{"at": "2026-12-06T15:28:41Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC06ARGCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG", "KXATPCHALLENGERMATCH-26DEC06ARGCAM-CAM"], "kalshi": "Argolo vs Camargo Lima", "players": ["argolo", "camargo lima"], "board": {"token": "198775:1641797964:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-06T17:00:00Z", "names": ["enzo lima", "felipe argolo"]}, "why": "KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG  ['argolo', 'camargo lima'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-06T15:28:41Z"}
+{"at": "2026-12-06T16:59:41Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC06ARGCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG", "KXATPCHALLENGERMATCH-26DEC06ARGCAM-CAM"], "kalshi": "Argolo vs Camargo Lima", "players": ["argolo", "camargo lima"], "board": {"token": "198775:1641797964:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-06T17:00:00Z", "names": ["enzo lima", "felipe argolo"]}, "why": "KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG  ['argolo', 'camargo lima'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-06T16:59:41Z"}
+{"at": "2026-12-06T18:30:40Z", "run": {"misses": 0}}
+{"at": "2026-12-06T20:01:18Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC06ARGCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG", "KXATPCHALLENGERMATCH-26DEC06ARGCAM-CAM"], "kalshi": "Argolo vs Camargo Lima", "players": ["argolo", "camargo lima"], "board": {"token": "198775:1641812067:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-06T17:00:00Z", "names": ["enzo lima", "felipe argolo"]}, "why": "KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG  ['argolo', 'camargo lima'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-06T20:01:18Z"}
+{"at": "2026-12-06T21:32:16Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC06ARGCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG", "KXATPCHALLENGERMATCH-26DEC06ARGCAM-CAM"], "kalshi": "Argolo vs Camargo Lima", "players": ["argolo", "camargo lima"], "board": {"token": "198775:1641812067:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-06T17:00:00Z", "names": ["enzo lima", "felipe argolo"]}, "why": "KXATPCHALLENGERMATCH-26DEC06ARGCAM-ARG  ['argolo', 'camargo lima'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-06T21:32:16Z"}
+{"at": "2026-12-06T23:03:09Z", "run": {"misses": 0}}
+{"at": "2026-12-07T00:33:59Z", "run": {"misses": 0}}
+{"at": "2026-12-07T02:04:53Z", "run": {"misses": 0}}
+{"at": "2026-12-07T03:35:42Z", "run": {"misses": 0}}
+{"at": "2026-12-07T05:06:34Z", "run": {"misses": 0}}
+{"at": "2026-12-07T06:37:22Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC07COUCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM", "KXATPCHALLENGERMATCH-26DEC07COUCAM-COU"], "kalshi": "Couto Loureiro vs Camargo Lima", "players": ["camargo lima", "couto loureiro"], "board": {"token": "198775:1641839388:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-07T17:00:00Z", "names": ["enzo lima", "joao victor couto loureiro"]}, "why": "KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM  ['camargo lima', 'couto loureiro'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-07T06:37:22Z"}
+{"at": "2026-12-07T08:08:13Z", "run": {"misses": 2}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC07COUCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM", "KXATPCHALLENGERMATCH-26DEC07COUCAM-COU"], "kalshi": "Couto Loureiro vs Camargo Lima", "players": ["camargo lima", "couto loureiro"], "board": {"token": "198775:1641839388:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-07T17:00:00Z", "names": ["enzo lima", "joao victor couto loureiro"]}, "why": "KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM  ['camargo lima', 'couto loureiro'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-07T08:08:13Z"}
+{"event_id": "KXITFMATCH-26DEC07IBRNIC", "tickers": ["KXITFMATCH-26DEC07IBRNIC-IBR", "KXITFMATCH-26DEC07IBRNIC-NIC"], "kalshi": "Ibraimi vs Nicholls", "players": ["ibraimi", "nicholls"], "board": {"token": "283425:1641839400:home", "league": "ITF Men Hamilton - R1", "start": "2026-12-07T23:00:00Z", "names": ["darcy nicholls", "ymerali ibraimi"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-07T08:08:13Z"}
+{"at": "2026-12-07T09:39:09Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC07COUCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM", "KXATPCHALLENGERMATCH-26DEC07COUCAM-COU"], "kalshi": "Couto Loureiro vs Camargo Lima", "players": ["camargo lima", "couto loureiro"], "board": {"token": "198775:1641839388:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-07T17:00:00Z", "names": ["enzo lima", "joao victor couto loureiro"]}, "why": "KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM  ['camargo lima', 'couto loureiro'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-07T09:39:09Z"}
+{"at": "2026-12-07T11:10:19Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC07COUCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM", "KXATPCHALLENGERMATCH-26DEC07COUCAM-COU"], "kalshi": "Couto Loureiro vs Camargo Lima", "players": ["camargo lima", "couto loureiro"], "board": {"token": "198775:1641839388:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-07T17:00:00Z", "names": ["enzo lima", "joao victor couto loureiro"]}, "why": "KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM  ['camargo lima', 'couto loureiro'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-07T11:10:19Z"}
+{"at": "2026-12-07T12:41:29Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC07COUCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM", "KXATPCHALLENGERMATCH-26DEC07COUCAM-COU"], "kalshi": "Couto Loureiro vs Camargo Lima", "players": ["camargo lima", "couto loureiro"], "board": {"token": "198775:1641839388:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-07T17:00:00Z", "names": ["enzo lima", "joao victor couto loureiro"]}, "why": "KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM  ['camargo lima', 'couto loureiro'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-07T12:41:29Z"}
+{"at": "2026-12-07T14:12:29Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC07COUCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM", "KXATPCHALLENGERMATCH-26DEC07COUCAM-COU"], "kalshi": "Couto Loureiro vs Camargo Lima", "players": ["camargo lima", "couto loureiro"], "board": {"token": "198775:1641839388:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-07T17:00:00Z", "names": ["enzo lima", "joao victor couto loureiro"]}, "why": "KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM  ['camargo lima', 'couto loureiro'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-07T14:12:29Z"}
+{"at": "2026-12-07T15:43:22Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC07COUCAM", "tickers": ["KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM", "KXATPCHALLENGERMATCH-26DEC07COUCAM-COU"], "kalshi": "Couto Loureiro vs Camargo Lima", "players": ["camargo lima", "couto loureiro"], "board": {"token": "198775:1641839388:home", "league": "ATP Challenger Rio de Janeiro - Qualifiers", "start": "2026-12-07T17:00:00Z", "names": ["enzo lima", "joao victor couto loureiro"]}, "why": "KXATPCHALLENGERMATCH-26DEC07COUCAM-CAM  ['camargo lima', 'couto loureiro'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-07T15:43:22Z"}
+{"at": "2026-12-07T17:14:18Z", "run": {"misses": 0}}
+{"at": "2026-12-07T18:45:02Z", "run": {"misses": 0}}
+{"at": "2026-12-07T20:16:00Z", "run": {"misses": 0}}
+{"at": "2026-12-07T21:46:52Z", "run": {"misses": 0}}
+{"at": "2026-12-07T23:17:43Z", "run": {"misses": 0}}
+{"at": "2026-12-08T00:48:40Z", "run": {"misses": 0}}
+{"at": "2026-12-08T02:19:45Z", "run": {"misses": 0}}
+{"at": "2026-12-08T03:50:37Z", "run": {"misses": 0}}
+{"at": "2026-12-08T05:21:36Z", "run": {"misses": 0}}
+{"at": "2026-12-08T06:52:30Z", "run": {"misses": 1}}
+{"event_id": "KXITFWMATCH-26DEC08RAIGIB", "tickers": ["KXITFWMATCH-26DEC08RAIGIB-GIB", "KXITFWMATCH-26DEC08RAIGIB-RAI"], "kalshi": "Rain vs Gibbs", "players": ["gibbs", "rain"], "board": {"token": "216167:1641876621:home", "league": "ITF Women Lima - R1", "start": "2026-12-09T05:00:00Z", "names": ["fernanda rain", "kennedy gibbs"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-08T06:52:30Z"}
+{"at": "2026-12-08T08:23:26Z", "run": {"misses": 0}}
+{"at": "2026-12-08T09:54:27Z", "run": {"misses": 0}}
+{"at": "2026-12-08T11:25:28Z", "run": {"misses": 0}}
+{"at": "2026-12-08T12:56:45Z", "run": {"misses": 0}}
+{"at": "2026-12-08T14:27:49Z", "run": {"misses": 0}}
+{"at": "2026-12-08T15:58:48Z", "run": {"misses": 0}}
+{"at": "2026-12-08T17:29:46Z", "run": {"misses": 0}}
+{"at": "2026-12-08T19:00:43Z", "run": {"misses": 0}}
+{"at": "2026-12-08T20:31:58Z", "run": {"misses": 0}}
+{"at": "2026-12-08T22:03:08Z", "run": {"misses": 0}}
+{"at": "2026-12-08T23:34:14Z", "run": {"misses": 0}}
+{"at": "2026-12-09T01:07:13Z", "run": {"misses": 0}}
+{"at": "2026-12-09T02:39:56Z", "run": {"misses": 0}}
+{"at": "2026-12-09T04:13:01Z", "run": {"misses": 0}}
+{"at": "2026-12-09T05:45:21Z", "run": {"misses": 0}}
+{"at": "2026-12-09T08:48:27Z", "run": {"misses": 0}}
+{"at": "2026-12-09T13:22:58Z", "run": {"misses": 0}}
+{"at": "2026-12-09T14:54:01Z", "run": {"misses": 2}}
+{"event_id": "KXITFWMATCH-26DEC09VISVLA", "tickers": ["KXITFWMATCH-26DEC09VISVLA-VIS", "KXITFWMATCH-26DEC09VISVLA-VLA"], "kalshi": "Visscher vs Vladson", "players": ["visscher", "vladson"], "board": {"token": "6993:1641886325:home", "league": "ITF Women Sharm El Sheikh - R1", "start": "2026-12-09T12:36:34Z", "names": ["laima vladson", "stephanie judith visscher"]}, "why": "paired by this run's matcher, then cleared later in it (price gate / name audit / mirror check)", "at": "2026-12-09T14:54:01Z"}
+{"event_id": "KXITFMATCH-26DEC09ABDFIT", "tickers": ["KXITFMATCH-26DEC09ABDFIT-ABD", "KXITFMATCH-26DEC09ABDFIT-FIT"], "kalshi": "Abdul Hazli vs Fitriadi", "players": ["abdul hazli", "fitriadi"], "board": {"token": "225042:1641925137:home", "league": "ITF Men Singapore - R16", "start": "2026-12-10T01:30:00Z", "names": ["imran daniel abd hazli", "muhamad rifqi fitriadi"]}, "why": "KXITFMATCH-26DEC09ABDFIT-ABD  ['abdul hazli', 'fitriadi'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-09T14:54:01Z"}
+{"at": "2026-12-09T16:25:02Z", "run": {"misses": 1}}
+{"event_id": "KXITFMATCH-26DEC09ABDFIT", "tickers": ["KXITFMATCH-26DEC09ABDFIT-ABD", "KXITFMATCH-26DEC09ABDFIT-FIT"], "kalshi": "Abdul Hazli vs Fitriadi", "players": ["abdul hazli", "fitriadi"], "board": {"token": "225042:1641925137:home", "league": "ITF Men Singapore - R16", "start": "2026-12-10T01:30:00Z", "names": ["imran daniel abd hazli", "muhamad rifqi fitriadi"]}, "why": "KXITFMATCH-26DEC09ABDFIT-ABD  ['abdul hazli', 'fitriadi'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-09T16:25:02Z"}

@@ -40,7 +40,16 @@ public sealed class SettlementResolver
     public int Archived { get; private set; }
     public int NewlyFinal { get; private set; }
     public int Gone { get; private set; }
+    /// <summary>Lookups that got no answer (network, timeout, 5xx). In a <see cref="ResolveAsync"/> pass: one per
+    /// market still unanswered after the pass's retry; a blip the retry got back is <see cref="Recovered"/>.</summary>
     public int Failed { get; private set; }
+    /// <summary>Lookups a <see cref="ResolveAsync"/> pass got on its retry, after the first try failed.</summary>
+    public int Recovered { get; private set; }
+
+    /// <summary>How long a <see cref="ResolveAsync"/> pass waits before asking again for the lookups that failed.
+    /// Long enough to ride out a dropped connection or a DNS hiccup (2026-12-09 12:07: eight lookups of Kalshi's
+    /// hostname failed inside one minute), and only ever spent when something failed.</summary>
+    internal TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(15);
 
     public SettlementStore Store => _store;
 
@@ -158,25 +167,76 @@ public sealed class SettlementResolver
         catch (Exception ex)
         {
             Failed++;
-            Console.WriteLine($"[SETTLE] {ticker}: {ex.GetType().Name}: {ex.Message} (will retry)");
+            Console.WriteLine($"[SETTLE] {ticker}: {Why(ex)} (will retry)");
             return null;
         }
     }
 
-    /// <summary>Batch resolve, for <c>--resolve</c>. Only touches markets without a terminal record.</summary>
+    /// <summary>
+    /// An exception and what caused it, outermost first. "HttpRequestException: An error occurred while sending the
+    /// request" says nothing on its own; the socket error under it ("forcibly closed by the remote host", "No such
+    /// host is known") says whether it was the venue or this machine's connection. On 2026-12-09 only the outer line
+    /// was printed, and the cause had to be pieced together from the sidecar's and Windows' logs.
+    /// </summary>
+    internal static string Why(Exception ex)
+    {
+        var parts = new List<string>();
+        for (Exception? e = ex; e is not null && parts.Count < 4; e = e.InnerException)
+        {
+            string s = $"{e.GetType().Name}: {e.Message}";
+            if (!parts.Contains(s)) parts.Add(s);
+        }
+        return string.Join(" <- ", parts);
+    }
+
+    /// <summary>Batch resolve, for <c>--resolve</c>. Only touches markets without a terminal record.
+    ///
+    /// <para><b>ONE RETRY, <see cref="RetryDelay"/> AFTER THE PASS.</b> A failed lookup costs nothing - it is never
+    /// written down, so the next run simply asks again - but the radar counts it and turns red. On 2026-12-09 this
+    /// machine's connection dropped about one request in 300 from 00:31 to 13:10 UTC, and the radar that ran in the
+    /// middle of it went red over lookups a second try would have got. So whatever fails is asked once more after
+    /// the pass, and <see cref="Failed"/> counts only the markets still unanswered then: a connection down for a
+    /// whole pass and the wait after it, which is worth a red line.</para>
+    /// </summary>
     public async Task<Dictionary<string, SettlementRecord>> ResolveAsync(IEnumerable<string> tickers,
                                                                          CancellationToken ct = default)
     {
         var pending = Pending(tickers);
+        var missed  = new List<string>();
         int i = 0;
         foreach (var t in pending)
         {
             ct.ThrowIfCancellationRequested();
-            await FetchAndStoreAsync(t);
+            if (await FetchAndStoreAsync(t) is null) missed.Add(t);
             if (++i % 20 == 0) Console.Write($"\r[SETTLE] {i}/{pending.Count}…");
             await Task.Delay(120, ct);      // polite: a batch job, not a hot path
         }
         if (i >= 20) Console.WriteLine($"\r[SETTLE] {i}/{pending.Count} done.          ");
+
+        if (missed.Count > 0)
+        {
+            Console.WriteLine($"[SETTLE] asking again in {RetryDelay.TotalSeconds:0}s for the {missed.Count} "
+                            + "lookup(s) that got no answer.");
+            await Task.Delay(RetryDelay, ct);
+            var still = new List<string>();
+            foreach (var t in missed)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (await FetchAndStoreAsync(t) is null) still.Add(t);
+                await Task.Delay(120, ct);
+            }
+            // Each market counts once however often it was asked: the first try's failures are either recovered
+            // now or counted again by the retry. A delta, not an assignment, so the watch loop that shares this
+            // resolver in --once and --verify keeps its own count.
+            Failed    -= missed.Count;
+            Recovered += missed.Count - still.Count;
+            Console.WriteLine(still.Count == 0
+                ? $"[SETTLE] retry: all {missed.Count} answered."
+                : $"[SETTLE] retry: {missed.Count - still.Count} of {missed.Count} answered; still no answer for "
+                  + string.Join(", ", still.Take(8)) + (still.Count > 8 ? $" and {still.Count - 8} more" : "")
+                  + " - the next run asks again.");
+        }
+
         var fresh = _store.LoadLatest();
         lock (_gate) _known = fresh;
         return new Dictionary<string, SettlementRecord>(fresh, fresh.Comparer);
