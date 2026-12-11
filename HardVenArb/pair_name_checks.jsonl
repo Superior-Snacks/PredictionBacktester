@@ -183,3 +183,20 @@
 {"at": "2026-12-09T13:22:58Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
 {"at": "2026-12-09T14:54:01Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
 {"at": "2026-12-09T16:25:02Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-09T17:56:07Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-09T19:27:13Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-09T20:58:07Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-09T22:29:07Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T00:00:04Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T01:31:03Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T03:02:10Z", "run": {"refused": 1, "clash_ok": 0, "clash_cleared": 0}}
+{"ticker": "KXITFWMATCH-26DEC09LUXIMX-IMX", "event_id": "KXITFWMATCH-26DEC09LUXIMX", "kalshi": ["Heerae Im", "Jia-Jing Lu"], "board": {"names": ["blu baker", "yassine dlimi"], "league": "ITF Men Punta Cana - R16", "start": "2026-12-10T16:00:00Z", "token": "218482:1641978902:home"}, "why": "'im' is only inside 'yassine dlimi', not a name of its own", "at": "2026-12-10T03:02:10Z", "kind": "refused"}
+{"at": "2026-12-10T04:33:09Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T06:04:10Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T07:34:55Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T09:06:02Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T10:37:05Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T12:08:07Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T13:39:14Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T15:10:42Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}
+{"at": "2026-12-10T16:36:03Z", "run": {"refused": 0, "clash_ok": 0, "clash_cleared": 0}}

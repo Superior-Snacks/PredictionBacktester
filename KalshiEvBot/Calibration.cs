@@ -253,10 +253,101 @@ public static class Calibration
     public static string Sport(string ticker) => EvSports.Of(ticker);
 
 
-    /// <summary>Cross-checks every SIGNAL ticker's Kalshi outcome name against the Pinnacle selection name
-    /// recorded in pair_ledger.jsonl. A NAME check: it catches a token naming a different player, and is
-    /// blind to a venue catalog that is itself mislabelled. Silent when the ledger is absent.</summary>
-    private static void OrientationCheck(List<Obs> all)
+    /// <summary>The words of a name for the orientation check: accents stripped ("Jiménez" = "jimenez"),
+    /// lower case, letters and digits only, so "Heerae Im" is [heerae, im], "V Team" is [v, team] and
+    /// "G2" stays [g2] rather than collapsing into every other one-letter name.</summary>
+    internal static string[] NameWords(string s)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in (s ?? "").Normalize(System.Text.NormalizationForm.FormD))
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
+            char l = char.ToLowerInvariant(c);
+            sb.Append(l is >= 'a' and <= 'z' or >= '0' and <= '9' ? l : ' ');
+        }
+        return sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>Do a Kalshi outcome and a Pinnacle selection name the same competitor? Any one of:
+    /// <list type="bullet">
+    /// <item>the same letters once spaces go: "OG" = "og", "Heerae Im" = "hee rae im";</item>
+    /// <item>a shared word of 3+ letters, the original rule. Words, not substrings: "Felipe Meligeni Alves" vs
+    /// "Felipe Meligeni Rodrigues Alves" is one player, and a substring test once split them;</item>
+    /// <item>every word of the shorter name is a whole word of the longer: "V" in "V Team".</item>
+    /// </list>
+    /// An alias ("UCF" for "Central Florida") passes none of these. The pairer resolves those from tables this
+    /// side cannot see, so the price decides them.</summary>
+    internal static bool NamesAgree(string kalshi, string pinnacle)
+    {
+        string[] a = NameWords(kalshi), b = NameWords(pinnacle);
+        if (a.Length == 0 || b.Length == 0) return false;
+        if (string.Concat(a) == string.Concat(b)) return true;
+        if (a.Where(w => w.Length >= 3).Intersect(b.Where(w => w.Length >= 3), StringComparer.Ordinal).Any()) return true;
+        var (s, l) = a.Length <= b.Length ? (a, b) : (b, a);
+        return s.All(w => l.Contains(w, StringComparer.Ordinal));
+    }
+
+    internal enum PriceSide { CannotJudge, Agrees, Flipped }      // default(PriceSide) must never read as a verdict
+
+    /// <summary>Readings closer to 50/50 than this tell a sound pair from a flipped one by less than a spread.</summary>
+    internal const double OrientInformative = 0.08;
+    /// <summary>The side the price picks must sit within this of Kalshi's ask (a spread plus a small edge)...</summary>
+    internal const double OrientTrack = 0.04;
+    /// <summary>...and beat the other side by this much.</summary>
+    internal const double OrientMargin = 0.05;
+    internal const int OrientMinRows = 5;
+
+    /// <summary>WHOSE PRICE IS THIS? A sound pair has Pinnacle's probability for our side near Kalshi's ask for it.
+    /// A flipped pair has its MIRROR there, (1 - P), because the token prices the other competitor. That is
+    /// how the ten tickers in ev_misoriented.json were caught (one: |P - ask| 0.225 vs |(1 - P) - ask| 0.017).
+    /// Medians over the ticker's REST readings that are at least <see cref="OrientInformative"/> from even.
+    /// <para>Neither side tracking is NOT a flip. One NBA ticker had Kalshi's book frozen at 47c for ten
+    /// minutes while Pinnacle went 49 -> 63, so |P - ask| 14c and |(1 - P) - ask| 8c. So a verdict needs the
+    /// chosen side WITHIN <see cref="OrientTrack"/> and <see cref="OrientMargin"/> clear of the other. Anything
+    /// else is CannotJudge.</para></summary>
+    internal static (PriceSide Verdict, int N, double Same, double Flip) PriceSignature(IEnumerable<(double P, double Ask)> rows)
+    {
+        var same = new List<double>(); var flip = new List<double>();
+        foreach (var (p, a) in rows)
+        {
+            if (!(p > 0 && p < 1 && a > 0 && a < 1) || Math.Abs(p - 0.5) < OrientInformative) continue;
+            same.Add(Math.Abs(p - a)); flip.Add(Math.Abs(1 - p - a));
+        }
+        if (same.Count < OrientMinRows) return (PriceSide.CannotJudge, same.Count, double.NaN, double.NaN);
+        double ds = MedianOf(same), df = MedianOf(flip);
+        var v = df <= OrientTrack + 1e-9 && df + OrientMargin <= ds + 1e-9 ? PriceSide.Flipped
+              : ds <= OrientTrack + 1e-9 && ds + OrientMargin <= df + 1e-9 ? PriceSide.Agrees
+              : PriceSide.CannotJudge;
+        return (v, same.Count, ds, df);
+    }
+
+    private static double MedianOf(List<double> v)
+    {
+        v.Sort();
+        int n = v.Count;
+        return n == 0 ? double.NaN : n % 2 == 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+    }
+
+    /// <summary>Is each SIGNAL ticker's pair pointing at the right competitor? Two independent tests.
+    /// <list type="bullet">
+    /// <item>NAMES: the Kalshi outcome against the Pinnacle selection recorded in pair_ledger.jsonl
+    /// (<see cref="NamesAgree"/>). Ledger entries since 2026-12-11 also carry the OTHER selection's name
+    /// (<c>no_name</c>), so Kalshi's name matching it is a flip by name.</item>
+    /// <item>PRICE: <see cref="PriceSignature"/>.</item>
+    /// </list>
+    /// <para>MIS-ORIENTED (red) means real evidence that the token prices the other side: the price says so, or
+    /// Kalshi's name is the other selection's and the price does not disagree. Until 2026-12-11 every name the
+    /// 3-letter-word rule could not read was red: 2-letter teams (OG, V), the pairer's aliases (UCF = Central
+    /// Florida, UMass, IU Indy) and spacing (Heerae Im / Hee Rae Im). Seven false alarms; the price showed all
+    /// seven sound. Names that differ are now settled by the price (price-verified), or listed as unverified
+    /// when it cannot tell. Unverified is a look-by-hand list, not an alarm.</para>
+    /// <para>A signal ticker with NO ledger entry (pairs from before the ledger, some derivatives) is still
+    /// price-checked, since the price needs no names. Soccer is name-only: a 3-way token on the wrong leg is
+    /// not the mirror of ours. Silent when the ledger is absent.</para>
+    /// <para>Checked 2026-12-11 over every signal ticker since August (3,234 tennis, 598 shadow, 92
+    /// derivative): the price called no sound pair flipped. It did find KXITFMATCH-26AUG23LOGFAU-FAU
+    /// (ev_misoriented.json's first entry, |P - ask| 26c vs |(1 - P) - ask| 2c).</para></summary>
+    internal static void OrientationCheck(List<Obs> all)
     {
         string? path = new[]
         {
@@ -267,7 +358,7 @@ public static class Calibration
         if (path is null) return;                       // no ledger -> nothing to say, so say nothing
 
         // FIRST entry per ticker: the pairing that was in force when it signalled, not a later rewrite.
-        var led = new Dictionary<string, (string Outcome, string Stored)>(StringComparer.Ordinal);
+        var led = new Dictionary<string, (string Outcome, string Stored, string NoName)>(StringComparer.Ordinal);
         foreach (string line in File.ReadLines(path))
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
@@ -275,33 +366,74 @@ public static class Calibration
             {
                 using var d = JsonDocument.Parse(line);
                 var r = d.RootElement;
-                string tk = r.TryGetProperty("ticker", out var t) ? (t.GetString() ?? "") : "";
-                string oc = r.TryGetProperty("kalshi_outcome", out var o) ? (o.GetString() ?? "") : "";
-                string sn = r.TryGetProperty("stored_name", out var n) ? (n.GetString() ?? "") : "";
-                if (tk.Length > 0 && !led.ContainsKey(tk)) led[tk] = (oc, sn);
+                string S(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : "";
+                string tk = S("ticker");
+                if (tk.Length > 0 && !led.ContainsKey(tk)) led[tk] = (S("kalshi_outcome"), S("stored_name"), S("no_name"));
             }
             catch (JsonException) { }                   // a torn line is not a reason to skip the check
         }
         if (led.Count == 0) return;
 
-        static HashSet<string> Tok(string s) =>
-            Regex.Replace(s ?? "", "[^a-z ]", " ", RegexOptions.IgnoreCase).ToLowerInvariant()
-                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                 .Where(w => w.Length >= 3).ToHashSet(StringComparer.Ordinal);
-
-        int ok = 0, bad = 0, unknown = 0;
-        var flips = new List<string>();
-        foreach (string tk in all.Where(o => o.IsSignal).Select(o => o.Ticker).Distinct(StringComparer.Ordinal))
+        // The price readings, informative ones only, for the signal tickers: one pass over the rows.
+        var sig = new HashSet<string>(all.Where(o => o.IsSignal).Select(o => o.Ticker), StringComparer.Ordinal);
+        var px = new Dictionary<string, List<(double P, double Ask)>>(StringComparer.Ordinal);
+        foreach (var o in all)
         {
-            if (!led.TryGetValue(tk, out var e) || e.Outcome.Length == 0 || e.Stored.Length == 0) { unknown++; continue; }
-            if (Tok(e.Outcome).Overlaps(Tok(e.Stored))) ok++;
-            else { bad++; flips.Add($"{tk}: Kalshi '{e.Outcome}' but the token names '{e.Stored}'"); }
+            if (!double.IsFinite(o.PUsed) || !double.IsFinite(o.RestAsk) || Math.Abs(o.PUsed - 0.5) < OrientInformative
+                || !sig.Contains(o.Ticker)) continue;
+            if (!px.TryGetValue(o.Ticker, out var l)) px[o.Ticker] = l = new();
+            l.Add((o.PUsed, o.RestAsk));
         }
-        if (ok + bad == 0) return;
+
+        int ok = 0, bad = 0, byPrice = 0, unsure = 0, unknown = 0, unknownPriced = 0;
+        var flips = new List<string>(); var priced = new List<string>(); var unsureL = new List<string>();
+        foreach (string tk in sig.OrderBy(t => t, StringComparer.Ordinal))
+        {
+            var ps = EvSports.Of(tk) == "soccer"
+                ? (Verdict: PriceSide.CannotJudge, N: 0, Same: double.NaN, Flip: double.NaN)
+                : PriceSignature(px.TryGetValue(tk, out var l) ? l : new List<(double P, double Ask)>());
+            string pTxt = ps.N >= OrientMinRows && double.IsFinite(ps.Same)
+                ? $"|P - ask| {100 * ps.Same:0}c vs |(1 - P) - ask| {100 * ps.Flip:0}c over {ps.N} readings"
+                : $"{ps.N} reading(s) far enough from 50/50";
+            // No ledger entry (pairs from before the ledger, some derivatives): no names to compare, but the price needs none.
+            if (!led.TryGetValue(tk, out var e) || e.Outcome.Length == 0 || e.Stored.Length == 0)
+            {
+                if (ps.Verdict == PriceSide.Flipped)
+                {
+                    bad++;
+                    flips.Add($"{tk}: no ledger entry to name it, but the price is the other side's: {pTxt}");
+                }
+                else { unknown++; if (ps.Verdict == PriceSide.Agrees) unknownPriced++; }
+                continue;
+            }
+            bool names = NamesAgree(e.Outcome, e.Stored);
+            bool namesOther = !names && e.NoName.Length > 0 && NamesAgree(e.Outcome, e.NoName);
+            if (ps.Verdict == PriceSide.Flipped || (namesOther && ps.Verdict != PriceSide.Agrees))
+            {
+                bad++;
+                flips.Add($"{tk}: Kalshi '{e.Outcome}', token '{e.Stored}'"
+                        + (namesOther ? $" - Kalshi's name is the OTHER selection ('{e.NoName}')" : "")
+                        + (ps.Verdict == PriceSide.Flipped ? $" - the price is the other side's: {pTxt}" : ""));
+            }
+            else if (names) ok++;
+            else if (ps.Verdict == PriceSide.Agrees && !namesOther) { byPrice++; priced.Add($"'{e.Outcome}' = '{e.Stored}'"); }
+            else
+            {
+                unsure++;
+                unsureL.Add($"{tk}: Kalshi '{e.Outcome}' vs token '{e.Stored}'"
+                          + (namesOther ? $" (Kalshi's name is the OTHER selection '{e.NoName}', but the price agrees with ours)"
+                                        : $" - names differ and the price cannot tell ({pTxt})"));
+            }
+        }
+        if (ok + bad + byPrice + unsure == 0) return;
 
         if (bad > 0) Console.ForegroundColor = ConsoleColor.Red;
+        // "<ok> signal ticker(s) name-verified, <bad> MIS-ORIENTED" must lead this line: ev_report_discord.py's digest reads it.
         Console.WriteLine($"   PAIR ORIENTATION: {ok} signal ticker(s) name-verified, {bad} MIS-ORIENTED"
-                        + (unknown > 0 ? $", {unknown} with no ledger entry" : ""));
+                        + (byPrice > 0 ? $", {byPrice} price-verified (names differ)" : "")
+                        + (unsure > 0 ? $", {unsure} unverified" : "")
+                        + (unknown > 0 ? $", {unknown} with no ledger entry" : "")
+                        + (unknownPriced > 0 ? $" ({unknownPriced} of them price-verified)" : ""));
         foreach (string f in flips) Console.WriteLine($"      *** {f}");
         if (bad > 0)
         {
@@ -309,6 +441,17 @@ public static class Calibration
             Console.WriteLine("        number below is contaminated until they are excluded.");
         }
         Console.ResetColor();
+        if (byPrice > 0)
+            Console.WriteLine($"      price-verified: {string.Join(", ", priced.Take(8))}"
+                            + (priced.Count > 8 ? $" and {priced.Count - 8} more" : "")
+                            + " - an alias or a short name; Pinnacle's price is our side's");
+        if (unsure > 0)
+        {
+            Console.ForegroundColor = ConsoleColor.DarkYellow;
+            foreach (string u in unsureL) Console.WriteLine($"      ?   {u}");
+            Console.WriteLine("          ^ look at these by hand: an alias the check cannot read, or a wrong match.");
+            Console.ResetColor();
+        }
     }
 
 
@@ -2404,9 +2547,9 @@ public static class Calibration
         // calibration report built on flipped pairs is confidently wrong rather than obviously broken.
         //
         // FREE AND LOCAL: pair_ledger.jsonl already records `kalshi_outcome` and `stored_name` (the Pinnacle
-        // selection our token pointed at) side by side, so this needs no API and no fixture mapping.
-        // NAME TOKENS, NOT SUBSTRINGS: "Felipe Meligeni Alves" vs "Felipe Meligeni Rodrigues Alves" are the
-        // same player and a substring test strips both - it did, once.
+        // selection our token pointed at) side by side, and the rows already hold both prices, so this needs
+        // no API and no fixture mapping. Names first, then the PRICE (whose probability is Pinnacle's P: ours,
+        // or its mirror?) settles what names cannot - see OrientationCheck for the rules and the 12-11 fix.
         OrientationCheck(all);
         if (lost > 0)
         {

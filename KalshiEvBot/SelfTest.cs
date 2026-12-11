@@ -429,6 +429,123 @@ public static class SelfTest
                   "...and is the plain message when nothing is underneath");
         }
 
+        // ── Pair orientation (2026-12-11) ─────────────────────────────────────────────────────────────────
+        // The report's check called seven sound pairs MIS-ORIENTED: names its 3-letter-word rule cannot read (OG,
+        // V, Hee Rae Im) and the pairer's aliases (UCF, UMass, IU Indy). Red now needs evidence of a flip.
+        Console.WriteLine("\nPair orientation (2026-12-11: seven sound pairs were flagged MIS-ORIENTED)");
+        {
+            Check(Calibration.NamesAgree("OG", "og") && Calibration.NamesAgree("V", "v team")
+                  && Calibration.NamesAgree("Heerae Im", "hee rae im"),
+                  "2-letter team, 1-letter team and spacing now agree (OG / V / Hee Rae Im)");
+            Check(Calibration.NamesAgree("Jiménez", "jimenez") && Calibration.NamesAgree("G2", "g2 esports")
+                  && !Calibration.NamesAgree("G2", "t1"),
+                  "accents are stripped; digits are kept, so G2 is not T1");
+            Check(Calibration.NamesAgree("Felipe Meligeni Alves", "felipe meligeni rodrigues alves"),
+                  "the original rule still holds: a shared 3+ letter word is one player");
+            Check(!Calibration.NamesAgree("UCF", "central florida") && !Calibration.NamesAgree("IU Indy", "iu indianapolis")
+                  && !Calibration.NamesAgree("Erika Andreeva", "mariam bolkvadze"),
+                  "an alias is not a name match (the price decides it), and nor is a different player");
+
+            static IEnumerable<(double, double)> Sound()   => new[] { 0.30, 0.35, 0.62, 0.70, 0.75, 0.80 }.Select(p => (p, p - 0.01));
+            static IEnumerable<(double, double)> Mirror()  => new[] { 0.30, 0.35, 0.62, 0.70, 0.75, 0.80 }.Select(p => (p, 1 - p + 0.01));
+            static IEnumerable<(double, double)> NearEven() => new[] { 0.45, 0.48, 0.50, 0.52, 0.53, 0.55 }.Select(p => (p, p - 0.01));
+            Check(Calibration.PriceSignature(Sound()).Verdict == Calibration.PriceSide.Agrees,
+                  "price: P tracking Kalshi's ask is our side");
+            Check(Calibration.PriceSignature(Mirror()).Verdict == Calibration.PriceSide.Flipped,
+                  "price: 1 - P tracking Kalshi's ask is the other side (a flip)");
+            var frozen = Calibration.PriceSignature(new[] { (0.623, 0.46), (0.624, 0.47), (0.609, 0.47), (0.620, 0.47),
+                                                            (0.628, 0.47), (0.600, 0.47) });
+            Check(frozen.Verdict == Calibration.PriceSide.CannotJudge,
+                  "price: neither side tracking (Kalshi frozen at 47c while Pinnacle ran to 63%) is not a flip",
+                  $"same {frozen.Same:0.000} flip {frozen.Flip:0.000}");
+            var even = Calibration.PriceSignature(NearEven());
+            Check(even.Verdict == Calibration.PriceSide.CannotJudge && even.N == 0,
+                  "price: readings near 50/50 are left out, and none left = cannot judge");
+            Check(Calibration.PriceSignature(Mirror().Take(4)).Verdict == Calibration.PriceSide.CannotJudge,
+                  $"price: fewer than {Calibration.OrientMinRows} readings = cannot judge");
+
+            // End to end: a ledger and rows, through the real check, reading what it prints.
+            string dir = Path.Combine(Path.GetTempPath(), "kalshievbot_orient_" + Guid.NewGuid().ToString("N"));
+            string? envSave = Environment.GetEnvironmentVariable("EV_PAIR_LEDGER");
+            var save = Console.Out;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string ledger = Path.Combine(dir, "pair_ledger.jsonl");
+                string L(string tk, string oc, string sn, string? no = null)
+                    => System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
+                       { ["at"] = 1, ["ticker"] = tk, ["yes_token"] = "1:2:home", ["kalshi_outcome"] = oc,
+                         ["stored_name"] = sn, ["no_name"] = no });
+                File.WriteAllLines(ledger, new[]
+                {
+                    L("KXDOTA2GAME-26DEC020930TTOG-OG", "OG", "og"),                                   // names, new rule
+                    L("KXNCAAMBGAME-26NOV27UGAUCF-UCF", "UCF", "central florida"),                     // alias: price-verified
+                    L("KXITFMATCH-26AUG23LOGFAU-FAU", "Luca Logan", "marco faust"),                     // flip: price
+                    L("KXCS2GAME-26DEC051200SPRSPA-SPR", "Team Spirit", "spirit academy"),             // names agree, price flipped
+                    L("KXNCAAMBGAME-26DEC09WMUMASS-MASS", "UMass", "massachusetts"),                   // alias, price can't tell
+                    L("KXWTAMATCH-26DEC11ANDBOL-AND", "Erika Andreeva", "mariam bolkvadze", "erika andreeva"),  // flip by name
+                    L("KXWTAMATCH-26DEC11AAABBB-AAA", "Anna Aaa", "bea bbb", "anna aaa"),              // names say flip, price says sound
+                    L("KXEPLGAME-26DEC11ARSCHE-ARS", "Arsenal", "chelsea"),                            // soccer: names only
+                    "{torn line",
+                });
+                Environment.SetEnvironmentVariable("EV_PAIR_LEDGER", ledger);
+
+                var rows = new List<Obs>();
+                void Add(string tk, IEnumerable<(double, double)> px)
+                {
+                    foreach (var (p, a) in px)
+                        rows.Add(new Obs(tk, "YES", DateTime.UtcNow, p, p, p, a, a, p - a, 1, true, 10, false, null, 1,
+                                         "STANDING", "REJECTED_REST"));
+                    rows.Add(new Obs(tk, "YES", DateTime.UtcNow, 0.55, 0.55, 0.55, 0.52, 0.53, 0.02, 5, true, 10, true,
+                                     null, 1, "PINNACLE_LED", "SIGNAL"));
+                }
+                Add("KXDOTA2GAME-26DEC020930TTOG-OG", Sound());
+                Add("KXNCAAMBGAME-26NOV27UGAUCF-UCF", Sound());
+                Add("KXITFMATCH-26AUG23LOGFAU-FAU", Mirror());
+                Add("KXCS2GAME-26DEC051200SPRSPA-SPR", Mirror());
+                Add("KXNCAAMBGAME-26DEC09WMUMASS-MASS", NearEven());
+                Add("KXWTAMATCH-26DEC11ANDBOL-AND", NearEven());
+                Add("KXWTAMATCH-26DEC11AAABBB-AAA", Sound());
+                Add("KXEPLGAME-26DEC11ARSCHE-ARS", Mirror());
+                Add("KXATPMATCH-26DEC11NOLEDG-NOL", Sound());                                          // no ledger entry
+                Add("KXATPMATCH-26DEC11NOLEDF-NOF", Mirror());                                         // no ledger, flipped
+                rows.Add(new Obs("KXATPMATCH-26DEC11QUIET-Q", "YES", DateTime.UtcNow, 0.7, 0.7, 0.7, 0.1, 0.1, 0.6, 1,
+                                 true, 10, false, null, 1, "STANDING", "IMPLAUSIBLE"));                 // never signalled: not judged
+
+                var log = new StringWriter();
+                Console.SetOut(log);
+                Calibration.OrientationCheck(rows);
+                Console.SetOut(save);
+                string text = log.ToString();
+
+                const string want = "PAIR ORIENTATION: 1 signal ticker(s) name-verified, 4 MIS-ORIENTED, 1 price-verified "
+                                  + "(names differ), 3 unverified, 1 with no ledger entry (1 of them price-verified)";
+                Check(text.Contains(want), "the counts: 1 by name, 4 flips, 1 by price, 3 by hand, 1 unknown (price-verified)", text);
+                var digest = System.Text.RegularExpressions.Regex.Match(text,
+                    @"PAIR ORIENTATION: \d+ signal ticker\(s\) name-verified, (\d+) MIS-ORIENTED");
+                Check(digest.Success && digest.Groups[1].Value == "4",
+                      "the Discord digest's pattern still reads the flip count off that line");
+                string Line(string tk) => text.Split('\n').FirstOrDefault(l => l.Contains(tk)) ?? "";
+                Check(Line("LOGFAU").Contains("***") && Line("LOGFAU").Contains("the price is the other side's")
+                      && Line("SPRSPA").Contains("***") && Line("ANDBOL").Contains("***")
+                      && Line("ANDBOL").Contains("Kalshi's name is the OTHER selection")
+                      && Line("NOLEDF").Contains("***") && Line("NOLEDF").Contains("no ledger entry to name it"),
+                      "flips are red: by price (even when the names agree, or with no ledger entry) and by the other selection's name");
+                Check(text.Contains("price-verified: 'UCF' = 'central florida'") && !Line("TTOG").Contains("***"),
+                      "the alias is price-verified and listed; OG is simply name-verified");
+                Check(Line("WMUMASS").Contains("?") && Line("AAABBB").Contains("but the price agrees with ours")
+                      && Line("ARSCHE").Contains("?") && !Line("ARSCHE").Contains("***"),
+                      "by hand: the alias the price cannot judge, names-vs-price disagreeing, and soccer (names only)");
+                Check(!text.Contains("QUIET"), "a ticker that never signalled is not judged");
+            }
+            finally
+            {
+                Console.SetOut(save);
+                Environment.SetEnvironmentVariable("EV_PAIR_LEDGER", envSave);
+                try { Directory.Delete(dir, true); } catch { }
+            }
+        }
+
         // ── Venue hold: Kalshi closed, its status, the closure log ───────────────────────────────────────
         Console.WriteLine("\nVenue hold (2026-11-05: Kalshi reopened at 10:00:00, the bot noticed at 10:17)");
         {

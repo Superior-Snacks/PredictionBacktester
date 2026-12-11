@@ -45,9 +45,13 @@ def _load_pairs(path: Path) -> dict:
     for r in rows:
         tk, yt = r.get("kalshi_ticker"), r.get("hardven_yes_token")
         if tk and yt:
+            # no_name (since 2026-12-11): the OTHER Pinnacle selection. With both names on record the report's
+            # orientation check can tell a flip (Kalshi's name = the other selection) from an alias it cannot read.
             out[tk] = {"yes": yt, "no": r.get("hardven_no_token"),
                        "outcome": r.get("kalshi_outcome") or r.get("outcome") or "",
-                       "name": r.get("hardven_yes_name") or ""}
+                       "name": r.get("hardven_yes_name") or "",
+                       "no_name": r.get("hardven_no_name") or "",
+                       "title": r.get("event_title") or ""}
     return out
 
 
@@ -75,7 +79,8 @@ def record(quiet: bool = False) -> int:
                 continue
             fh.write(json.dumps({"at": round(time.time()), "ticker": tk, "yes_token": v["yes"],
                                  "no_token": v["no"], "kalshi_outcome": v["outcome"],
-                                 "stored_name": v["name"], "verified": None}) + "\n")
+                                 "stored_name": v["name"], "no_name": v["no_name"], "title": v["title"],
+                                 "verified": None}) + "\n")
             new += 1
     if new and not quiet:
         print(f"[LEDGER] recorded {new} new mapping(s) -> {LEDGER.name}")
