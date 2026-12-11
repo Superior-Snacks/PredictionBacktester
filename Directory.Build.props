@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    2026-12-11 (with the user's OK): NU1608 only. Nethereum 5.8.0 declares Microsoft.Extensions.Logging.Abstractions
+    < 10.0.0, while the .NET 10 packages resolve 10.0.3. Every project has run on that combination since August.
+    Left on, this warning made VS Code's C# Dev Kit ask for a restore in a loop, since restoring cannot clear it.
+    Remove this when Nethereum is upgraded to a version that allows 10.x.
+    The package security advisories (NU1903) are NOT silenced: they were fixed at the source instead, see the
+    Newtonsoft.Json and SQLitePCLRaw references in Engine and Data.
+  -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);NU1608</NoWarn>
+  </PropertyGroup>
+</Project>

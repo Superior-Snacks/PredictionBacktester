@@ -17,6 +17,9 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.3" />
+    <!-- 2026-12-11: EF Core Sqlite alone resolves SQLitePCLRaw.lib.e_sqlite3 2.1.11 (advisory GHSA-2m69-gcr7-jv3q).
+         The bundle is referenced directly so every project on Data gets a patched native SQLite. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
   </ItemGroup>
 
 </Project>
