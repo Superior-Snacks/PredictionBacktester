@@ -481,6 +481,27 @@ public class KalshiOrderClient : IKalshiOrderExecutor, IDisposable
         return idx;
     }
 
+    /// <summary>The shard this market trades on as the VENUE states it, or null when it did not say (the lookup
+    /// failed, or the market carries no exchange_index). <see cref="ExchangeIndexForAsync"/> falls back to a default
+    /// instead, which suits an order (degrade, don't stop) but not a caller choosing which shard's balance to
+    /// read: there a fallback 0 looks exactly like a real answer. Always asks; a real answer is cached for orders.</summary>
+    public async Task<int?> TryExchangeIndexAsync(string ticker)
+    {
+        try
+        {
+            using var doc = await GetMarketAsync(ticker);
+            var mkt = doc.RootElement.TryGetProperty("market", out var mm) ? mm : doc.RootElement;
+            if (mkt.TryGetProperty("exchange_index", out var xe) && xe.ValueKind == JsonValueKind.Number)
+            {
+                int idx = xe.GetInt32();
+                _shard[ticker] = idx;
+                return idx;
+            }
+        }
+        catch { }
+        return null;
+    }
+
     /// <summary>
     /// Maps our (side, action) pair onto Kalshi V2's single YES-quoted book.
     /// V2 dropped the yes/no + buy/sell model: it exposes only <c>bid</c> (buy YES) and <c>ask</c> (sell

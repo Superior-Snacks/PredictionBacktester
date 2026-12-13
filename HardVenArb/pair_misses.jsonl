@@ -430,3 +430,12 @@
 {"at": "2026-12-10T13:39:14Z", "run": {"misses": 0}}
 {"at": "2026-12-10T15:10:42Z", "run": {"misses": 0}}
 {"at": "2026-12-10T16:36:03Z", "run": {"misses": 0}}
+{"at": "2026-12-11T17:13:19Z", "run": {"misses": 0}}
+{"at": "2026-12-11T18:44:32Z", "run": {"misses": 0}}
+{"at": "2026-12-11T20:15:34Z", "run": {"misses": 0}}
+{"at": "2026-12-11T21:46:37Z", "run": {"misses": 0}}
+{"at": "2026-12-11T23:17:34Z", "run": {"misses": 0}}
+{"at": "2026-12-12T00:48:37Z", "run": {"misses": 0}}
+{"at": "2026-12-12T02:19:41Z", "run": {"misses": 0}}
+{"at": "2026-12-13T13:06:14Z", "run": {"misses": 1}}
+{"event_id": "KXATPCHALLENGERMATCH-26DEC13GONOLI", "tickers": ["KXATPCHALLENGERMATCH-26DEC13GONOLI-GON", "KXATPCHALLENGERMATCH-26DEC13GONOLI-OLI"], "kalshi": "Goncalves Dos Santos vs Oliveira Silva", "players": ["goncalves dos santos", "oliveira silva"], "board": {"token": "249981:1642177777:home", "league": "ATP Challenger Blumenau - Qualifiers", "start": "2026-12-13T17:30:00Z", "names": ["luiz felipe silva", "mateus goncalves dos santos"]}, "why": "KXATPCHALLENGERMATCH-26DEC13GONOLI-GON  ['goncalves dos santos', 'oliveira silva'] (best leg 0 \u2014 not on Pinnacle's board)", "at": "2026-12-13T13:06:14Z"}

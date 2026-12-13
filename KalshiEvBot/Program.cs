@@ -485,12 +485,24 @@ internal static class Program
         // and a non-standard value is shouted in the banner instead of being discovered from a losing month.
         // Resolve the trading shard BEFORE the first bankroll read, so equity is scoped correctly from
         // the very first snapshot rather than defaulting to shard 0's balance.
-        try
+        // FROM A LIVE-SPORT PAIR ONLY (TradingShard.cs, 2026-12-11): this used `pairs`, every sport, and the first of
+        // those was a shadow CS2 market on shard 0 - $0.00 read, $0 sizing all day, money untouched on shard 3.
         {
-            var anyPair = pairs.FirstOrDefault();
-            if (anyPair is not null) _tradingShard = await kalshi.ExchangeIndexForAsync(anyPair.KalshiTicker);
+            int? fromLive = null;
+            EvPair? firstLive;
+            lock (mlPairs) firstLive = mlPairs.FirstOrDefault();
+            if (firstLive is not null) fromLive = await kalshi.TryExchangeIndexAsync(firstLive.KalshiTicker);
+            var pick = TradingShard.AtStartup(fromLive, firstLive?.KalshiTicker, TradingShard.Load(TradingShard.DefaultPath));
+            _tradingShard  = Math.Max(0, pick.Shard);
+            _shardKnown    = pick.Shard >= 0;
+            _shardConfirmed = pick.Confirmed;
+            if (pick.Confirmed) SaveTradingShard(pick.Shard, firstLive!.KalshiTicker);
+            if (live || pick.Shard < 0)
+                Console.WriteLine(pick.Shard >= 0 ? $"[SHARD  ] trading shard {pick.Shard}, {pick.Source}."
+                                                  : $"[SHARD  ] trading shard {pick.Source}: no tennis pair in the file yet and "
+                                                  + "none remembered, so today's balance is read when the first one loads "
+                                                  + "(nothing can be ordered before that).");
         }
-        catch { /* leave at 0; the bankroll line prints which shard it used */ }
         await eval.PrimeFeeMultipliersAsync(cts.Token);
         if (evalD is not null) await evalD.PrimeFeeMultipliersAsync(cts.Token);
         if (evalS is not null) await evalS.PrimeFeeMultipliersAsync(cts.Token);
@@ -712,7 +724,10 @@ internal static class Program
         // bot runs, screens, finds signals, and places NOTHING. That is indistinguishable from a quiet
         // slate. Kelly's ceiling here is equity * MaxTradeFrac (the hard per-trade cap), so the test is
         // arithmetic and can be done before the first order rather than inferred from a silent afternoon.
-        if (live && cfg.LiveSizing == "kelly")
+        if (live && cfg.LiveSizing == "kelly" && !_shardKnown)
+            Console.WriteLine("[KELLY ] sizing starts with the balance read, once the first tennis pair has named the "
+                            + "trading shard - the floor/ceiling check runs against that read.");
+        else if (live && cfg.LiveSizing == "kelly")
         {
             double ceiling = KellyCeilingUsd(eval.LiveEquityUsd, cfg.MaxTradeFrac, cfg.LiveKellyMaxUsd);
             // 0.0068 is the MEASURED median of f*alpha*beta over 1547 logged signals; it is a description
@@ -757,7 +772,7 @@ internal static class Program
                   + "will be refused, not resized. Expect far fewer bets than signals — that is the floor "
                   + "gating flow, not the strategy finding nothing.");
         }
-        var bankrollTask = BankrollLoopAsync(kalshi, eval, cfg, cts.Token, mirrors);
+        var bankrollTask = BankrollLoopAsync(kalshi, eval, cfg, cts.Token, mirrors, mlPairs);
         var snapTask     = SnapshotLoopAsync(snapshots, oracle, feed, mlPairs, cfg, cts.Token);
         var snapDTask    = snapshotsD is not null
                          ? SnapshotLoopAsync(snapshotsD, oracle, feed, dvPairs, cfgD, cts.Token)
@@ -1747,9 +1762,52 @@ internal static class Program
     internal static double KellyCeilingUsd(double equityUsd, double maxTradeFrac, double maxUsd)
         => maxUsd > 0 ? Math.Min(equityUsd * maxTradeFrac, maxUsd) : equityUsd * maxTradeFrac;
 
-    /// <summary>The exchange shard our markets live on, resolved once from a real ticker. Collateral and
-    /// balances are per shard, so every money figure has to be scoped to this one.</summary>
+    /// <summary>The exchange shard our markets live on, resolved from a LIVE-sport pair (see TradingShard.cs).
+    /// Collateral and balances are per shard, so every money figure has to be scoped to this one.</summary>
     private static int _tradingShard;
+    /// <summary>False = no live pair and nothing remembered at startup: no balance is read until one loads.</summary>
+    private static bool _shardKnown;
+    /// <summary>True once a live pair of THIS run has named the shard (a remembered one still gets checked).</summary>
+    private static bool _shardConfirmed;
+
+    private static void SaveTradingShard(int shard, string ticker)
+    {
+        try { TradingShard.Save(TradingShard.DefaultPath, shard, ticker, DateTime.UtcNow); }
+        catch (Exception ex)
+        {
+            Con.Line(ConsoleColor.Yellow, $"[SHARD  ] could not save {Path.GetFileName(TradingShard.DefaultPath)} "
+                                        + $"({ex.GetType().Name}: {ex.Message}) - this run is unaffected; the next start "
+                                        + "without a tennis pair would have to wait for one.");
+        }
+    }
+
+    /// <summary>Called until a live pair of this run has named the shard: asks the venue for the first live pair's
+    /// shard and, when that differs from the shard today's balance was read on (or none was read yet), re-reads it
+    /// there. A failed lookup changes nothing and is retried on the next pass.</summary>
+    private static async Task ConfirmTradingShardAsync(KalshiOrderClient k, EvEvaluator eval, EvConfig cfg,
+                                                       IReadOnlyList<EvEvaluator?>? mirrors, List<EvPair> livePairs)
+    {
+        EvPair? first;
+        lock (livePairs) first = livePairs.FirstOrDefault();
+        if (first is null) return;
+        if (await k.TryExchangeIndexAsync(first.KalshiTicker) is not int shard || shard < 0) return;
+        bool hadShard = _shardKnown;
+        int was = _tradingShard;
+        _tradingShard = shard;
+        _shardKnown = _shardConfirmed = true;
+        SaveTradingShard(shard, first.KalshiTicker);
+        if (hadShard && was == shard)
+        {
+            Console.WriteLine($"[SHARD  ] confirmed: {first.KalshiTicker} trades on shard {shard}, as remembered.");
+            return;
+        }
+        Con.Line(hadShard ? ConsoleColor.Yellow : ConsoleColor.Gray,
+            hadShard ? $"[SHARD  ] the first tennis pair ({first.KalshiTicker}) trades on shard {shard}, not the remembered "
+                     + $"{was} - re-reading today's balance on shard {shard}."
+                     : $"[SHARD  ] trading shard {shard}, from the first tennis pair to load ({first.KalshiTicker}) - "
+                     + "reading today's balance now.");
+        await RefreshBankrollAsync(k, eval, cfg, announce: true, force: true, mirrors: mirrors);
+    }
 
     /// <summary>Cash plus the liquidation value of open positions — the base Kelly should actually size
     /// against. A held contract is capital COMMITTED, not capital lost, and sizing on cash alone would
@@ -1820,6 +1878,14 @@ internal static class Program
                                 + "whole dataset. Live stakes do not use it.");
         }
         if (!force && _bankrollDay == DateTime.Now.Date) return;    // equity already snapshotted for today
+        // NO SHARD YET (TradingShard.cs): reading one anyway is how 2026-12-11 sized $0 all day. _bankrollDay is left
+        // alone, so the read happens as soon as ConfirmTradingShardAsync names the shard.
+        if (!_shardKnown)
+        {
+            if (announce)
+                Console.WriteLine("[EQUITY  ] not read yet: waiting for the first tennis pair to name the trading shard.");
+            return;
+        }
         bool firstOfDay = _bankrollDay != DateTime.Now.Date;
         try
         {
@@ -1901,13 +1967,24 @@ internal static class Program
 
     /// <summary>Wakes every few minutes but only ACTS on a local date rollover — the day check inside
     /// <see cref="RefreshBankrollAsync"/> makes every other tick a no-op, so this costs one balance read
-    /// per day rather than one per minute.</summary>
+    /// per day rather than one per minute.
+    /// <para>Until a live pair of this run has named the trading shard it wakes every 30 s and asks
+    /// (<see cref="ConfirmTradingShardAsync"/>), so a start before the first pairing run reads the balance within
+    /// half a minute of the first tennis pair loading.</para></summary>
     private static async Task BankrollLoopAsync(KalshiOrderClient k, EvEvaluator eval, EvConfig cfg,
-                                                CancellationToken ct, IReadOnlyList<EvEvaluator?>? mirrors = null)
+                                                CancellationToken ct, IReadOnlyList<EvEvaluator?>? mirrors = null,
+                                                List<EvPair>? livePairs = null)
     {
         while (!ct.IsCancellationRequested)
         {
-            try { await Task.Delay(TimeSpan.FromMinutes(5), ct); } catch (OperationCanceledException) { break; }
+            bool checking = !_shardConfirmed && livePairs is not null;
+            try { await Task.Delay(checking ? TimeSpan.FromSeconds(30) : TimeSpan.FromMinutes(5), ct); }
+            catch (OperationCanceledException) { break; }
+            if (checking)
+            {
+                try { await ConfirmTradingShardAsync(k, eval, cfg, mirrors, livePairs!); }
+                catch (Exception ex) { Console.WriteLine($"[SHARD  ] check failed ({ex.GetType().Name}) - retrying in 30s."); }
+            }
             await RefreshBankrollAsync(k, eval, cfg, announce: false, mirrors: mirrors);
         }
     }

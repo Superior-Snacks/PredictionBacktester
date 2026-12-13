@@ -546,6 +546,40 @@ public static class SelfTest
             }
         }
 
+        // ── Trading shard (2026-12-11) ────────────────────────────────────────────────────────────────────
+        // The bot named its balance shard from the first pair of ANY sport; after an overnight stop that was a shadow CS2
+        // market on shard 0, so it read $0.00 and sized nothing while the money sat on shard 3.
+        Console.WriteLine("\nTrading shard (2026-12-11: a shadow market named shard 0 and the bot sized $0 all day)");
+        {
+            var remembered = new TradingShard.State(3, "KXITFMATCH-26DEC10AAABBB-AAA", "2026-12-10 16:33Z");
+            var a = TradingShard.AtStartup(3, "KXATPCHALLENGERMATCH-X-A", remembered);
+            Check(a.Shard == 3 && a.Confirmed, "a tennis pair's answer names the shard, and counts as confirmed");
+            var b = TradingShard.AtStartup(5, "KXATPMATCH-Y-B", remembered);
+            Check(b.Shard == 5 && b.Confirmed, "a live answer beats a different remembered shard");
+            var c = TradingShard.AtStartup(null, null, remembered);
+            Check(c.Shard == 3 && !c.Confirmed && c.Source.Contains("remembered"),
+                  "no tennis pair at startup: the remembered shard is used, to be checked by the first one to load", c.Source);
+            var d = TradingShard.AtStartup(null, null, null);
+            Check(d.Shard == -1 && !d.Confirmed, "neither: unknown (-1), so no balance is read until a tennis pair loads");
+
+            string dir = Path.Combine(Path.GetTempPath(), "kalshievbot_shard_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string f = Path.Combine(dir, "ev_trading_shard.json");
+                Check(TradingShard.Load(f) is null, "missing file = nothing remembered");
+                TradingShard.Save(f, 3, "KXITFWMATCH-26DEC11SUBIMX-IMX", new DateTime(2026, 12, 11, 17, 17, 0, DateTimeKind.Utc));
+                var back = TradingShard.Load(f);
+                Check(back is { Shard: 3, Ticker: "KXITFWMATCH-26DEC11SUBIMX-IMX", At: "2026-12-11 17:17Z" },
+                      "the shard and the market that named it survive a restart", $"{back}");
+                File.WriteAllText(f, "{\"Shard\": -1, \"Ticker\": \"X\", \"At\": \"\"}");
+                Check(TradingShard.Load(f) is null, "a negative shard is not a shard");
+                File.WriteAllText(f, "{not json");
+                Check(TradingShard.Load(f) is null, "a damaged file loads as nothing remembered, without throwing");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
         // ── Venue hold: Kalshi closed, its status, the closure log ───────────────────────────────────────
         Console.WriteLine("\nVenue hold (2026-11-05: Kalshi reopened at 10:00:00, the bot noticed at 10:17)");
         {
