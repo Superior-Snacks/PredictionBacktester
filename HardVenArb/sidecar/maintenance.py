@@ -20,6 +20,18 @@ is unambiguous, and it needs no assumption about what the maintenance page looks
 NOT count: a local blip is not the venue being down, and latching on one would hold the bot for nothing.
 Exit is symmetric: any guest call answering 200 clears it, including the probe below.
 
+ALSO (2026-12-14) a 502/503/504 from the main API on an odds or status call (the session keepalive, the
+reader re-seed, the /status ping) - BUT ONLY when the body DECLARES maintenance, the way Pinnacle's did:
+{"title": "MAINTENANCE", "detail": "API is currently undergoing maintenance, try again later"}. That day
+every logged-in call got exactly that from 12:12, but no guest call happened until the lifecycle's slate
+fetch at 13:18, so the latch came 66 minutes late. Meanwhile the site stayed open and the session code read
+the outage as a dead login: six refused MQTT logins, re-login page loads, a false "LOGIN DIED AT 123 MIN".
+The sidecar also served frozen prices as live for half an hour; the bot's must-have-just-risen rule refused
+them all. On the main API the declaration is required, because a bare 5xx there can be one service's
+trouble. The wallet and bet-history calls never count: a cashier-only maintenance must not close the odds
+side, and the balance guard already reads an unreadable wallet as unknown. Exit stays guest-only. Costs no
+request: it reads answers already in hand. See note_authed_status.
+
 WHAT HOLDS WHILE LATCHED
 ------------------------
   session refresh   no reload; there is no session to re-mint
@@ -72,6 +84,11 @@ GUEST_BASE = os.environ.get("PINNACLE_GUEST_BASE", "https://guest.api.arcadia.pi
 GUEST_KEY  = os.environ.get("PINNACLE_API_KEY", "CmX2KcMrXuFmNg6YFbmTxE0y9CIrOi0R")
 PROBE_PATH = "/sports/33/leagues"
 MAINT_CODES = {502, 503, 504}
+# Main-API paths whose DECLARED maintenance counts (2026-12-14): the odds the bot trades on and the API's own
+# status ping. Not /wallet or /bets - a cashier-only maintenance must not close the odds side.
+AUTHED_PATHS = ("/leagues/", "/matchups/", "/sports/", "/status")
+# Response headers never written to an evidence file: main-API answers are kept too since 2026-12-14.
+_SECRET_HEADERS = {"set-cookie", "cookie", "authorization", "proxy-authorization", "x-session", "x-api-key"}
 
 _since: float | None = None
 _entered_by = ""
@@ -149,6 +166,59 @@ def note_status(code: int | None, source: str, resp=None) -> None:
         _exit(source)
 
 
+def maintenance_answer(resp) -> str:
+    """The venue's own words when a response DECLARES maintenance, else "". Reads only the fields a server
+    states things in: an HTML page's <title>, and a JSON error's title / message / detail / error (or the
+    same inside {"error": {...}}). Never the free body text: Apache's stock 503 page says "maintenance
+    downtime or capacity problems" in its body, and that is an overload, not a declaration. Never raises."""
+    try:
+        text = resp.text or ""
+    except Exception:
+        text = ""
+    said = []
+    m = re.search(r"<title[^>]*>(.*?)</title>", str(text), re.I | re.S)
+    if m:
+        said.append(m.group(1))
+    try:
+        j = resp.json()
+    except Exception:
+        j = None
+    if isinstance(j, dict):
+        for k in ("title", "message", "detail", "error"):
+            v = j.get(k)
+            if isinstance(v, dict):
+                said += [str(v[x]) for x in ("title", "message", "detail") if v.get(x)]
+            elif v:
+                said.append(str(v))
+    for s in said:
+        s = re.sub(r"\s+", " ", s).strip()
+        if "maintenance" in s.lower():
+            return s[:140]
+    return ""
+
+
+def note_authed_status(code: int | None, path: str, resp=None) -> bool:
+    """A MAIN-API call's answer (2026-12-14, see WHAT COUNTS AS MAINTENANCE). Enters the latch only for a
+    502/503/504 on an odds/status path (AUTHED_PATHS) whose body declares maintenance (maintenance_answer).
+    Never exits it: a 200 here says nothing about the guest side the re-check reads, and exit stays there.
+    Does nothing while already latched - the site is closing, and stragglers must not spend the evidence
+    budget the boundary re-checks use. Returns True when it entered."""
+    global _last_code, _ev_count
+    if code not in MAINT_CODES or resp is None or _since is not None:
+        return False
+    if not str(path or "").startswith(AUTHED_PATHS):
+        return False
+    said = maintenance_answer(resp)
+    if not said:
+        return False
+    _last_code = code
+    _ev_count = 0                                     # a new episode gets a fresh evidence budget
+    source = f"API GET {path}"
+    evidence, gist = _evidence(code, source, resp)
+    _enter(code, source, evidence, gist or said)
+    return True
+
+
 def _rel(path: str) -> str:
     try:
         return str(Path(path).relative_to(SHOTS.parent.parent))
@@ -199,7 +269,8 @@ def _evidence(code: int, source: str, resp) -> tuple[str, str]:
         while path.exists():                          # two in one second must not overwrite each other
             n += 1
             path = SHOTS / f"{stem}_{n}.txt"
-        headers = "\n".join(f"  {k}: {v}" for k, v in dict(getattr(resp, "headers", {}) or {}).items())
+        headers = "\n".join(f"  {k}: {'<redacted>' if str(k).lower() in _SECRET_HEADERS else v}"
+                            for k, v in dict(getattr(resp, "headers", {}) or {}).items())
         path.write_text(f"Pinnacle answered HTTP {code} at {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC "
                         f"on {source}\nurl: {url}\ngist: {gist}\nheaders:\n{headers}\n\n"
                         f"body (first 8000 chars):\n{body[:8000]}\n", encoding="utf-8")

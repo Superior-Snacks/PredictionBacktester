@@ -3520,8 +3520,9 @@ class PinnacleAdapter(BookAdapter):
         STOPS AT THE FIRST VENUE 5xx (2026-10-19). Pinnacle went down at ~11:01 and the next keepalive pass
         sent all 19 of its league GETs into the 503, one after another. The first answer already says the
         venue is down; the rest only add traffic to an outage. The pass ends there and the next one, a cadence
-        later, asks again with a single request. The maintenance latch is unchanged - it still trips on the
-        guest API and re-checks at the next window, not in between.
+        later, asks again with a single request. The maintenance latch trips on the guest API's 5xx and, since
+        2026-12-14, on this pass's own answer when it declares maintenance (_http_get -> note_authed_status);
+        either way it re-checks at the next window, not in between.
 
         `_last_http_status` is shared, so a concurrent call's answer can land between this fetch and the check:
         a 5xx there is the venue down all the same, and a 200 over ours costs one more request at most."""
@@ -3834,6 +3835,11 @@ class PinnacleAdapter(BookAdapter):
             return None
         if r.status_code != 200:
             print(f"[PINNACLE] GET {path} HTTP {r.status_code}")
+            if r.status_code in maintenance.MAINT_CODES:
+                # An odds/status answer that DECLARES maintenance latches it now (2026-12-14: every call said
+                # "MAINTENANCE" from 12:12; the guest-only latch came at 13:18). A bare 5xx, and the wallet and
+                # bet-history paths, do not count - see maintenance.note_authed_status. No extra request.
+                maintenance.note_authed_status(r.status_code, path, r)
             return None
         if authed:
             self._rest_auth_fails = 0                       # a good AUTHED response clears the auth-fail streak
