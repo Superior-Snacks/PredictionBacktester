@@ -174,6 +174,36 @@ _BB_ONLY_ALIASES = {
     # 2026-11-30, as above: a city / a state in other sports
     "kansas city": "umkc",                         # UMKC
     "louisiana": "ul lafayette"}                   # UL Lafayette
+# ICE HOCKEY names, read by the hockey series ONLY (_canon_team) - "pelicans" is an NBA team, "malmo" and "lulea"
+# football clubs. Kalshi writes the Finnish clubs with their city ("Lukko Rauma") where Pinnacle writes the club
+# ("Lukko"), and containment runs one way (Kalshi's name inside Pinnacle's): of the games Pinnacle listed 12-11..12-18,
+# 19 of 22 in Finland's SM Liiga and 6 of 7 in Sweden's SHL never paired, and no SKA St. Petersburg game ever had.
+# Read 2026-12-16 from both venues' FULL team lists (Kalshi's public events; Pinnacle's guest /leagues/{id}/matchups,
+# whose season outright names every club), so this covers whole leagues, not one round. A club missing here already
+# pairs by containment (test_pair_hockey_names holds both lists).
+_HOCKEY_ONLY_ALIASES = {
+    # Finland - SM Liiga
+    "hifk helsinki": "hifk",
+    "hpk hameenlinna": "hpk",
+    "jokerit helsinki": "jokerit",
+    "jyp jyvaskyla": "jyp",
+    "kalpa kuopio": "kalpa",
+    "kookoo kouvola": "kookoo",
+    "lahti pelicans": "pelicans",
+    "lukko rauma": "lukko",
+    "mikkelin jukurit": "jukurit",                    # "Mikkelin Jukurit" on a game, "Jukurit" on the outright
+    "porin assat": "assat",
+    "saipa lappeenranta": "saipa",
+    "tampereen ilves": "ilves",
+    "tappara tampere": "tappara",
+    "tps turku": "tps",
+    # Sweden - SHL
+    "hv71": "hv 71",
+    "linkoping hc": "linkoping",                      # Linkopings HC
+    "lulea hockey": "lulea",
+    "malmo redhawks": "malmo",                        # Malmo IF
+    # Russia - KHL: "SKA Saint Petersburg" on Pinnacle. Not "ska", which is also inside "cska moscow".
+    "ska st petersburg": "petersburg"}
 
 
 def _canon(key: str) -> str:
@@ -223,6 +253,7 @@ _TWO_WAY_ONLY = {s for k in ("icehockey", "basketball", "cricket", "esports") fo
 # after the aliases (which win), and the core must still be CONTAINED in Pinnacle's name - for both teams of one
 # game, in the league-filtered, sport-anchored catalog, at the ticker's start, then through the price gate.
 _BB_SERIES = set(sports_cfg.CATALOG["basketball"].moneyline)
+_HOCKEY_SERIES = set(sports_cfg.CATALOG["icehockey"].moneyline)      # its names: _HOCKEY_ONLY_ALIASES
 _BB_PREFIX = {"bc", "kk", "sc", "ao", "ja", "alm", "bk", "cb", "pbc"}
 _BB_SUFFIX = {"bc", "basket", "basketball", "basquete", "club"}
 
@@ -487,8 +518,10 @@ def _tennis_view(book: dict, ticker: str, teams, outcome: str, opponent: str):
 
 
 def _name_tok3(x: str) -> set:
-    """The name tokens of 3+ letters that the side checks compare (digits and short words dropped)."""
-    return {w for w in re.sub(r"[^a-z ]", " ", (x or "").lower()).split() if len(w) >= 3}
+    """The name tokens of 3+ letters that the side checks compare (digits and short words dropped). Accents are FOLDED
+    (_norm) as everywhere else in the matcher: cutting the letter out instead made Kalshi's "Skellefte\u00e5" the word
+    "skellefte", which Pinnacle's "Skelleftea AIK" does not contain (2026-12-16)."""
+    return {w for w in re.sub(r"[^a-z ]", " ", _norm(x)).split() if len(w) >= 3}
 
 
 def _names_agree(ticker: str, kalshi_name: str, pin_name: str) -> bool:
@@ -503,6 +536,14 @@ def _names_agree(ticker: str, kalshi_name: str, pin_name: str) -> bool:
         # whether it is the same player the price gate decides (see TENNIS above) - and a two-letter name counts:
         # 'Yi Li' has no 3-letter part, so the token test read a right row as pointing at the opponent.
         return _player_verdict(kalshi_name, pin_name) in ("same", "clash")
+    if (ticker or "").split("-")[0].upper() in _HOCKEY_SERIES:
+        # HOCKEY (2026-12-16): the matcher's own containment, read against the token's raw name. A shared word is the
+        # wrong test both ways. Too strict: "Farjestad" is not the word "Farjestads", so the orientation audit cleared
+        # a game the matcher had paired right, every run. Too loose: "New York R" shares "new" and "york" with the
+        # Islanders too, so nothing settled the sides of an even Rangers v Islanders game and the price gate could
+        # have swapped them. The whole Kalshi name inside the token's name answers both.
+        k = _canon_team(_norm(kalshi_name), ticker)
+        return bool(k) and k in _book_name(pin_name)
     if _name_tok3(kalshi_name) & _name_tok3(pin_name):
         return True
     # BASKETBALL: AN ALIAS IS EVIDENCE TOO (2026-11-27). Kalshi's "UCF" / "Penn" share no name token with Pinnacle's
@@ -520,8 +561,8 @@ def _names_agree(ticker: str, kalshi_name: str, pin_name: str) -> bool:
 
 def _canon_team(key: str, ticker: str) -> str:
     """_canon, plus the KXNFLGAME-only "<code> <nickname>" -> "<city> <nickname>" expansion, the basketball
-    club-affix strip above, the cricket gender word and the esports core. Used for the YES outcome too, so it
-    always lands on the same form as its team."""
+    club-affix strip above, the hockey clubs, the cricket gender word and the esports core. Used for the YES outcome
+    too, so it always lands on the same form as its team."""
     series = (ticker or "").split("-")[0].upper()
     if series in _ESPORTS_SERIES:
         return _esports_core(key)
@@ -530,6 +571,8 @@ def _canon_team(key: str, ticker: str) -> str:
     if series in _BB_SERIES:
         aliased = _bb_alias(key)
         return aliased if aliased != key else _bb_core(key)
+    if series in _HOCKEY_SERIES:
+        return _HOCKEY_ONLY_ALIASES.get(key) or _canon(key)
     if series == "KXNFLGAME":
         code, _, nick = key.partition(" ")
         city = _NFL_CITY.get(code)
@@ -766,7 +809,10 @@ def board_misses(pairs: list, book: dict, filled_now: set, unmatched: list, rele
 # all four college misses at once (a name Pinnacle writes differently, two rows the orientation audit cleared, an MLB
 # alias renaming a college) where the run's own log had them among ~50 "not on Pinnacle's board" lines - games
 # Pinnacle had simply not listed yet, which this check never reports (it starts from the board).
-_UNUSED_SPORTS = {"BASKETBALL", "FOOTBALL", "BASEBALL"}
+# Hockey since 2026-12-16: 27 of the first 46 European games Pinnacle listed went unpaired and nothing said so.
+_UNUSED_SPORTS = {"BASKETBALL", "FOOTBALL", "BASEBALL", "HOCKEY"}
+# A daily special listed as a two-team game (NHL "Home Goals" v "Away Goals", units "Daily Total"), not a game.
+_NOT_A_GAME = {"home goals", "away goals"}
 
 
 def _ledger_games(path) -> tuple:
@@ -843,6 +889,8 @@ def board_unused(pairs: list, book: dict, filled_now: set, unmatched: list, now=
         for g in games:
             if (g.get("sport") or "").upper() not in _UNUSED_SPORTS or len(g.get("teams") or {}) != 2 or not ours(g):
                 continue
+            if _NOT_A_GAME & set(g["teams"]):
+                continue
             if frozenset(g["teams"]) in used_sets or any(_game_id(t) in used_ids for t in g["teams"].values()):
                 continue
             st = _pin_dt(g.get("start") or "")
@@ -913,7 +961,7 @@ def _unused_alert(unused: list, state_path: Path, now_iso: str) -> None:
                          f" UTC) - " + (f"Kalshi '{u['kalshi']}': {w}" if u["kalshi"] else w))
         more = f"\n…and {len(new) - 10} more" if len(new) > 10 else ""
         msg = (f"🏀 **Pairing: {len(new)} game(s) on Pinnacle's board have no Kalshi pair** (a missed pair, not a "
-               f"wrong one - usually a school name to alias in pair_pinnacle.py; pair_unused.jsonl)\n"
+               f"wrong one - usually a team name to alias in pair_pinnacle.py; pair_unused.jsonl)\n"
                + "\n".join(lines) + more)
         try:
             import asyncio
@@ -1643,7 +1691,7 @@ def main() -> None:
         print(f"[PAIR] unpaired-board check skipped ({type(ex).__name__}: {ex})")
     if unused:
         print(f"\n[PAIR] *** {len(unused)} game(s) ON PINNACLE'S BOARD that no Kalshi row paired "
-              f"(basketball / football / baseball; pair_unused.jsonl): ***")
+              f"(basketball / football / baseball / hockey; pair_unused.jsonl): ***")
         for u in unused:
             print(f"         {' v '.join(u['board']['names'])} ({u['board']['league']}, {u['board']['start']}) <-> "
                   f"{u['kalshi'] or '-'} - {u['why']}")
