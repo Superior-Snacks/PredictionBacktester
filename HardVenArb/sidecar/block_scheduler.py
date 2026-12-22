@@ -40,9 +40,30 @@ Thursdays 03:00-05:00 New York (08:00-10:00 UTC in US winter) Kalshi does not tr
 nothing: 11-19's plan opened 07:39-12:40 and spent two hours of it in the halt. Those minutes are worth zero to the
 in-play objective (build_blocks.kalshi_dead_minutes), so the same budget lands on the next-best hours. A block that
 already opened is frozen as always. PINNACLE_BLOCK_SKIP_KALSHI_MAINT=0 values the halt like any other hour.
+
+ALL NIGHT (2026-12-22)
+----------------------
+EARLIEST == LATEST ("04:00" .. "04:00") is a 24-hour service day: the planner may use any hour, and the only fixed
+break is the day's turn at 04:00. Three things make that work, and none of them changes a plan that ends hours
+before the next one starts (06:00 .. 03:30, the live config):
+  * THE TURN KEEPS ITS GAP. Inside a day the optimiser spaces blocks `min_gap` apart, but it cannot see YESTERDAY's
+    last block - by the morning pass that block is history and no longer frozen. Every pin also ran yesterday, 1440
+    minutes earlier on today's scale, so today's first block now opens at least `min_gap` after yesterday's
+    occurrence of any pin closed. With a 03:30 close and a 06:00 EARLIEST it can never bind.
+  * A PASS AT THE START OF THE DAY. A pin repeats daily, so with no pass between EARLIEST and the first block,
+    that block is yesterday's choice copied forward and never re-optimised (each later pass freezes it). An
+    overnight plan therefore always re-authors at EARLIEST; 06:00 was already in the configured hours.
+  * DAY LABELS FOR THE BOT. The EV bot's end-of-day report used to find the day's end by the long overnight gap,
+    which an all-night plan does not have. /debug/schedule now tags every window with the service day it belongs
+    to (label_days), so "the last window of a day" is read off the plan instead of guessed from the clock.
 """
 from __future__ import annotations
 import asyncio, datetime as dt, os
+
+# Each re-author sleeps this much past its clock time. The sleep runs on the monotonic clock and the pass reads the
+# wall clock, so a wake a fraction of a second EARLY at 06:00 read as 05:59 - still yesterday's service day on an
+# overnight plan - and that pass re-authored nothing.
+_WAKE_MARGIN_SEC = 5.0
 
 import build_blocks as bb
 import schedule as sched
@@ -90,6 +111,9 @@ class BlockScheduler:
         self._jitter = jitter
         self._earliest = earliest
         self._latest = latest
+        # Re-author times as minutes of the day: the configured hours, plus EARLIEST itself on an overnight plan
+        # (see ALL NIGHT above). 06:00 on the 06:00 .. 03:30 plan is already one of the hours.
+        self._passes = sorted({h * 60 for h in self._hours} | ({bb.hm(earliest)} if self.overnight else set()))
         self._horizon = horizon_h
         self._initial_delay = initial_delay
         self._paired_only = paired_only
@@ -98,6 +122,34 @@ class BlockScheduler:
         self.last_error = ""
 
     # -- the service day ------------------------------------------------------------------------------
+    @property
+    def overnight(self) -> bool:
+        """LATEST at or before EARLIEST: the service day runs past midnight (a 24-hour one when they are equal)."""
+        return bb.hm(self._latest) <= bb.hm(self._earliest)
+
+    def day_of(self, local: dt.datetime) -> dt.date:
+        """The service day a naive LOCAL time belongs to. Between midnight and an overnight LATEST that is
+        yesterday's - the same rule service_day() plans by."""
+        return self.service_day(local)[0].date()
+
+    def label_days(self, status: dict) -> dict:
+        """Tag every window of a lifecycle status (GET /debug/schedule) with the service day it belongs to, as
+        "day": "YYYY-MM-DD", and the clock time the day turns over as "day_turns_at". The EV bot posts its
+        end-of-day report after the last window of a day, and these labels are how it tells which one that is.
+
+        A window is dated by its MIDPOINT: the jitter moves each edge up to PINNACLE_JITTER_MIN, so an edge can sit
+        a few minutes across the turn (a first block authored at EARLIEST opens up to 7 minutes before it), while a
+        block is at least an hour long and its middle never comes near the turn."""
+        for w in status.get("windows_detail") or []:
+            try:
+                o = dt.datetime.fromisoformat(str(w["open"]).rstrip("Z"))
+                c = dt.datetime.fromisoformat(str(w["close"]).rstrip("Z"))
+            except (KeyError, TypeError, ValueError):
+                continue
+            w["day"] = self.day_of(bb.local_naive(o + (c - o) / 2)).isoformat()
+        status["day_turns_at"] = self._latest if self.overnight else "00:00"
+        return status
+
     def service_day(self, now: dt.datetime) -> tuple[dt.datetime, int, int, int]:
         """(midnight, now, earliest, latest): the plan's local midnight and three times as minutes from it.
         Without an overnight LATEST this is just today. With one, an hour between midnight and LATEST still
@@ -147,6 +199,7 @@ class BlockScheduler:
         # not the only thing that can set them (Discord /pin, a manual POST), and moving a running block
         # would close the browser mid-session.
         frozen, earliest = [], max(e_min, now_min)
+        carried = None                            # latest close of YESTERDAY's run of a pin, on today's scale
         for spec in (self._lc.status().get("pins") or []):
             try:
                 o, c = self.pin_minutes(str(spec))
@@ -154,8 +207,14 @@ class BlockScheduler:
                 continue
             if o <= now_min:                      # already opened (or already finished) this service day
                 frozen.append(bb.Block(o, c))
+            elif c - 1440 + self._min_gap > earliest:
+                # THE TURN KEEPS ITS GAP (see ALL NIGHT): the pin also ran yesterday, 1440 minutes earlier on this
+                # scale, and today's first block must not open on the heels of that run's close.
+                carried = c - 1440 if carried is None else max(carried, c - 1440)
         if frozen:
             earliest = max(earliest, max(b.close_min for b in frozen) + self._min_gap)
+        if carried is not None:
+            earliest = max(earliest, carried + self._min_gap)
 
         spent = sum(b.close_min - b.open_min for b in frozen)
         budget = max(int(self._budget_h * 60) - spent, 0)
@@ -207,29 +266,33 @@ class BlockScheduler:
         await self._lc.set_pins(spec)                              # replans immediately
 
     # -- loop ----------------------------------------------------------------------------------------
-    def _secs_until_next(self) -> tuple[float, int]:
-        now = dt.datetime.now()
-        for h in self._hours:
-            t = now.replace(hour=h, minute=0, second=0, microsecond=0)
+    def _secs_until_next(self, now: dt.datetime | None = None) -> tuple[float, int]:
+        """(seconds to wait, minute of the day) for the next re-author time."""
+        now = now or dt.datetime.now()
+        for m in self._passes:
+            t = now.replace(hour=m // 60, minute=m % 60, second=0, microsecond=0)
             if t > now:
-                return (t - now).total_seconds(), h
-        t = (now + dt.timedelta(days=1)).replace(hour=self._hours[0], minute=0, second=0, microsecond=0)
-        return (t - now).total_seconds(), self._hours[0]
+                return (t - now).total_seconds(), m
+        m = self._passes[0]
+        t = (now + dt.timedelta(days=1)).replace(hour=m // 60, minute=m % 60, second=0, microsecond=0)
+        return (t - now).total_seconds(), m
 
     async def run(self) -> None:
         try:
             await asyncio.sleep(self._initial_delay)   # let the HTTP server and the first plan come up
             await self._run_once("startup")
             while True:
-                secs, h = self._secs_until_next()
-                print(f"[BLOCKS] next re-author at {h:02d}:00 local (in {secs/3600:.1f}h).")
-                await asyncio.sleep(secs)
-                await self._run_once(f"{h:02d}:00")
+                secs, m = self._secs_until_next()
+                at = f"{m // 60:02d}:{m % 60:02d}"
+                print(f"[BLOCKS] next re-author at {at} local (in {secs/3600:.1f}h).")
+                await asyncio.sleep(secs + _WAKE_MARGIN_SEC)
+                await self._run_once(at)
         except asyncio.CancelledError:
             pass
 
     def status(self) -> dict:
         return {"hours": self._hours, "budget_h": self._budget_h, "jitter": self._jitter,
+                "passes": [f"{m // 60:02d}:{m % 60:02d}" for m in self._passes],
                 "objective": self._objective, "window": f"{self._earliest}-{self._latest}",
                 "skip_kalshi_maint": self._skip_kalshi,
                 "weights": os.path.basename(self._weights_path) if self._weights_path else None,

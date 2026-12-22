@@ -836,7 +836,16 @@ async def debug_schedule():
     lc = getattr(adapter, "_lifecycle", None)
     if lc is None:
         raise HTTPException(400, "lifecycle not running (PINNACLE_LIFECYCLE=1 required)")
-    return lc.status()
+    st = lc.status()
+    # Each window's SERVICE DAY ("day"), for the EV bot's end-of-day report (2026-12-22, see block_scheduler's
+    # ALL NIGHT). Only the auto-block planner has a service day; without it the bot keeps its gap rule.
+    blocks = getattr(adapter, "_blocks", None)
+    if blocks is not None:
+        try:
+            blocks.label_days(st)
+        except Exception as ex:
+            st["day_label_error"] = f"{type(ex).__name__}: {ex}"
+    return st
 
 
 @app.get("/debug/board_scan")

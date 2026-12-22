@@ -536,3 +536,65 @@
 {"at": "2026-12-17T14:57:30Z", "run": {"unused": 0}}
 {"at": "2026-12-17T16:28:42Z", "run": {"unused": 0}}
 {"at": "2026-12-17T17:59:59Z", "run": {"unused": 0}}
+{"at": "2026-12-17T19:31:03Z", "run": {"unused": 0}}
+{"at": "2026-12-17T21:01:59Z", "run": {"unused": 0}}
+{"at": "2026-12-17T22:32:51Z", "run": {"unused": 0}}
+{"at": "2026-12-18T00:04:12Z", "run": {"unused": 0}}
+{"at": "2026-12-18T01:35:10Z", "run": {"unused": 0}}
+{"at": "2026-12-18T03:06:09Z", "run": {"unused": 0}}
+{"at": "2026-12-18T04:37:08Z", "run": {"unused": 0}}
+{"at": "2026-12-18T06:07:56Z", "run": {"unused": 0}}
+{"at": "2026-12-18T07:39:06Z", "run": {"unused": 0}}
+{"at": "2026-12-18T09:10:03Z", "run": {"unused": 0}}
+{"at": "2026-12-18T10:41:22Z", "run": {"unused": 2}}
+{"game": "1642148874", "sport": "Hockey", "board": {"names": ["assat", "kiekko espoo"], "league": "Finland - SM Liiga", "start": "2026-12-19T15:00:00Z"}, "kalshi": "Porin Assat vs JYP Jyvaskyla", "kalshi_event": "KXLIIGAGAME-26DEC181130PORJYP", "score": 113, "why": "paired by this run's matcher, then cleared later in it (orientation audit / price gate / mirror check)", "at": "2026-12-18T10:41:22Z"}
+{"game": "1642148876", "sport": "Hockey", "board": {"names": ["kookoo", "pelicans"], "league": "Finland - SM Liiga", "start": "2026-12-19T15:00:00Z"}, "kalshi": "TPS Turku vs Lahti Pelicans", "kalshi_event": "KXLIIGAGAME-26DEC181130TPSLAH", "score": 100, "why": "paired by this run's matcher, then cleared later in it (orientation audit / price gate / mirror check)", "at": "2026-12-18T10:41:22Z"}
+{"at": "2026-12-18T12:12:50Z", "run": {"unused": 0}}
+{"at": "2026-12-18T13:43:57Z", "run": {"unused": 0}}
+{"at": "2026-12-18T15:14:59Z", "run": {"unused": 0}}
+{"at": "2026-12-18T16:46:03Z", "run": {"unused": 0}}
+{"at": "2026-12-18T18:17:04Z", "run": {"unused": 0}}
+{"at": "2026-12-18T19:48:04Z", "run": {"unused": 4}}
+{"game": "1642133908", "sport": "Hockey", "board": {"names": ["hifk", "hpk"], "league": "Finland - SM Liiga", "start": "2026-12-19T15:00:00Z"}, "kalshi": "", "kalshi_event": "", "score": null, "why": "Kalshi lists no game of these teams near this one", "at": "2026-12-18T19:48:04Z"}
+{"game": "1642148876", "sport": "Hockey", "board": {"names": ["kookoo", "pelicans"], "league": "Finland - SM Liiga", "start": "2026-12-19T15:00:00Z"}, "kalshi": "", "kalshi_event": "", "score": null, "why": "Kalshi lists no game of these teams near this one", "at": "2026-12-18T19:48:04Z"}
+{"game": "1642148875", "sport": "Hockey", "board": {"names": ["ilves", "lukko"], "league": "Finland - SM Liiga", "start": "2026-12-19T15:00:00Z"}, "kalshi": "", "kalshi_event": "", "score": null, "why": "Kalshi lists no game of these teams near this one", "at": "2026-12-18T19:48:04Z"}
+{"game": "1642148874", "sport": "Hockey", "board": {"names": ["assat", "kiekko espoo"], "league": "Finland - SM Liiga", "start": "2026-12-19T15:00:00Z"}, "kalshi": "", "kalshi_event": "", "score": null, "why": "Kalshi lists no game of these teams near this one", "at": "2026-12-18T19:48:04Z"}
+{"at": "2026-12-18T21:19:10Z", "run": {"unused": 0}}
+{"at": "2026-12-18T22:50:22Z", "run": {"unused": 0}}
+{"at": "2026-12-19T00:21:26Z", "run": {"unused": 0}}
+{"at": "2026-12-19T01:52:29Z", "run": {"unused": 1}}
+{"game": "1642100565", "sport": "Basketball", "board": {"names": ["norfolk state", "virginia lynchburg"], "league": "NCAA", "start": "2026-12-19T00:00:00Z"}, "kalshi": "West Virginia vs Wake Forest", "kalshi_event": "KXNCAAMBGAME-26DEC19WVUWAKE", "score": 126, "why": "paired by this run's matcher, then cleared later in it (orientation audit / price gate / mirror check)", "at": "2026-12-19T01:52:29Z"}
+{"at": "2026-12-19T03:23:34Z", "run": {"unused": 0}}
+{"at": "2026-12-19T04:54:34Z", "run": {"unused": 0}}
+{"at": "2026-12-19T06:25:35Z", "run": {"unused": 0}}
+{"at": "2026-12-19T07:56:32Z", "run": {"unused": 0}}
+{"at": "2026-12-19T09:27:33Z", "run": {"unused": 0}}
+{"at": "2026-12-19T10:58:33Z", "run": {"unused": 0}}
+{"at": "2026-12-19T12:29:32Z", "run": {"unused": 0}}
+{"at": "2026-12-19T14:00:30Z", "run": {"unused": 0}}
+{"at": "2026-12-19T15:31:29Z", "run": {"unused": 1}}
+{"game": "1642170232", "sport": "Basketball", "board": {"names": ["lamar", "texas a m corpus"], "league": "NCAA", "start": "2026-12-19T21:30:00Z"}, "kalshi": "Lamar vs Texas A&M-Corpus Christi", "kalshi_event": "KXNCAAMBGAME-26DEC19LAMAMCC", "score": 160, "why": "KXNCAAMBGAME-26DEC19LAMAMCC-AMCC  ['corpus christi', 'lamar'] (best leg 60 \u2014 not on Pinnacle's board)", "at": "2026-12-19T15:31:29Z"}
+{"at": "2026-12-19T17:02:27Z", "run": {"unused": 1}}
+{"game": "1642170232", "sport": "Basketball", "board": {"names": ["lamar", "texas a m corpus"], "league": "NCAA", "start": "2026-12-19T21:30:00Z"}, "kalshi": "Lamar vs Texas A&M-Corpus Christi", "kalshi_event": "KXNCAAMBGAME-26DEC19LAMAMCC", "score": 160, "why": "KXNCAAMBGAME-26DEC19LAMAMCC-AMCC  ['corpus christi', 'lamar'] (best leg 60 \u2014 not on Pinnacle's board)", "at": "2026-12-19T17:02:27Z"}
+{"at": "2026-12-19T18:33:24Z", "run": {"unused": 1}}
+{"game": "1642170232", "sport": "Basketball", "board": {"names": ["lamar", "texas a m corpus"], "league": "NCAA", "start": "2026-12-19T21:30:00Z"}, "kalshi": "Lamar vs Texas A&M-Corpus Christi", "kalshi_event": "KXNCAAMBGAME-26DEC19LAMAMCC", "score": 160, "why": "KXNCAAMBGAME-26DEC19LAMAMCC-AMCC  ['corpus christi', 'lamar'] (best leg 60 \u2014 not on Pinnacle's board)", "at": "2026-12-19T18:33:24Z"}
+{"at": "2026-12-19T20:04:22Z", "run": {"unused": 1}}
+{"game": "1642170232", "sport": "Basketball", "board": {"names": ["lamar", "texas a m corpus"], "league": "NCAA", "start": "2026-12-19T21:30:00Z"}, "kalshi": "Lamar vs Texas A&M-Corpus Christi", "kalshi_event": "KXNCAAMBGAME-26DEC19LAMAMCC", "score": 160, "why": "KXNCAAMBGAME-26DEC19LAMAMCC-AMCC  ['corpus christi', 'lamar'] (best leg 60 \u2014 not on Pinnacle's board)", "at": "2026-12-19T20:04:22Z"}
+{"at": "2026-12-19T21:35:24Z", "run": {"unused": 1}}
+{"game": "1642170232", "sport": "Basketball", "board": {"names": ["lamar", "texas a m corpus"], "league": "NCAA", "start": "2026-12-19T21:30:00Z"}, "kalshi": "Lamar vs Texas A&M-Corpus Christi", "kalshi_event": "KXNCAAMBGAME-26DEC19LAMAMCC", "score": 160, "why": "KXNCAAMBGAME-26DEC19LAMAMCC-AMCC  ['corpus christi', 'lamar'] (best leg 60 \u2014 not on Pinnacle's board)", "at": "2026-12-19T21:35:24Z"}
+{"at": "2026-12-19T23:06:18Z", "run": {"unused": 0}}
+{"at": "2026-12-20T00:37:16Z", "run": {"unused": 0}}
+{"at": "2026-12-20T02:08:12Z", "run": {"unused": 0}}
+{"at": "2026-12-20T03:39:10Z", "run": {"unused": 0}}
+{"at": "2026-12-20T05:10:10Z", "run": {"unused": 0}}
+{"at": "2026-12-20T06:41:04Z", "run": {"unused": 0}}
+{"at": "2026-12-20T08:11:51Z", "run": {"unused": 0}}
+{"at": "2026-12-20T09:42:48Z", "run": {"unused": 0}}
+{"at": "2026-12-20T11:13:44Z", "run": {"unused": 0}}
+{"at": "2026-12-20T12:44:38Z", "run": {"unused": 0}}
+{"at": "2026-12-20T14:16:38Z", "run": {"unused": 0}}
+{"at": "2026-12-20T15:47:27Z", "run": {"unused": 0}}
+{"at": "2026-12-20T17:18:19Z", "run": {"unused": 0}}
+{"at": "2026-12-21T06:49:58Z", "run": {"unused": 0}}
+{"at": "2026-12-21T09:50:55Z", "run": {"unused": 0}}
+{"at": "2026-12-21T12:51:53Z", "run": {"unused": 0}}

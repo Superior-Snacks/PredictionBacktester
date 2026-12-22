@@ -1563,7 +1563,7 @@ internal static class Program
         // So the close time is latched the moment the block ends, and the wait runs against the latch
         // rather than against the plan. (A restart inside that half hour loses the latch and falls back to
         // the plan — fine today, and the marker file still prevents a double post either way.)
-        DateTime? seenFinal = null;
+        (DateTime Close, string Day)? seenFinal = null;
 
         string LastSent()
         {
@@ -1601,53 +1601,38 @@ internal static class Program
 
                 // THE SCHEDULE SPANS MORE THAN ONE DAY. Measured 2026-09-08: /debug/schedule returned
                 // five upcoming windows across Tue AND Wed, so "the latest close" is tomorrow evening — a
-                // rule that would have sat idle every day, always chasing a block one day out.
-                //
-                // Nor is "the last window whose close falls on today's date" right: a window that runs
-                // 22:00-01:00 belongs to tonight's session but carries tomorrow's date, and that rule would
-                // fire the report mid-session.
-                //
-                // What actually ends a day is the OVERNIGHT GAP. So a window is day-final when nothing
-                // follows it, or when the next one opens more than EV_REPORT_DAY_GAP_H later. On the
-                // measured plan the within-day gaps were 0.9-1.6h and the overnight gap 11.7h. Since
-                // 2026-11-09 the plan runs 06:00-02:00 and the overnight gap is only ~4.1-4.5h (01:45 close,
-                // 06:15 open, +/-7 min jitter), so the default is 3h: it still clears the within-day gaps.
-                var closes = new List<(DateTime Open, DateTime Close)>();
+                // rule that would have sat idle every day, always chasing a block one day out. Which window
+                // ends a day is decided by ReportDayFinal below.
+                var plan = new List<(DateTime Open, DateTime Close, string? Day)>();
                 foreach (var w in wins.EnumerateArray())
                 {
                     if (!w.TryGetProperty("close", out var cEl) || !w.TryGetProperty("open", out var oEl)
                         || cEl.ValueKind != System.Text.Json.JsonValueKind.String
                         || oEl.ValueKind != System.Text.Json.JsonValueKind.String) continue;
                     const DateTimeStyles St = DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal;
+                    string? d = w.TryGetProperty("day", out var dEl) && dEl.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? dEl.GetString() : null;
                     if (DateTime.TryParse(oEl.GetString(), CultureInfo.InvariantCulture, St, out var oo)
                         && DateTime.TryParse(cEl.GetString(), CultureInfo.InvariantCulture, St, out var cc))
-                        closes.Add((oo, cc));
+                        plan.Add((oo, cc, d));
                 }
-                if (closes.Count == 0) continue;
-                closes.Sort((a, b) => a.Open.CompareTo(b.Open));
+                if (plan.Count == 0) continue;
 
-                double gapH = EvConfig.Env("EV_REPORT_DAY_GAP_H", 3);
-                for (int i = 0; i < closes.Count; i++)
-                {
-                    bool dayFinal = i == closes.Count - 1
-                                 || (closes[i + 1].Open - closes[i].Close).TotalHours > gapH;
-                    // LATCH ON CLOSE, NOT ON DUE. Waiting for the delay to elapse before noticing the block
-                    // would leave the whole grace period dependent on the plan still listing it.
-                    if (dayFinal && closes[i].Close <= DateTime.UtcNow
-                        && (seenFinal is null || closes[i].Close > seenFinal))
-                        seenFinal = closes[i].Close;
-                }
+                // LATCH ON CLOSE, NOT ON DUE. Waiting for the delay to elapse before noticing the block
+                // would leave the whole grace period dependent on the plan still listing it.
+                var fin = ReportDayFinal(plan, DateTime.UtcNow, EvConfig.Env("EV_REPORT_DAY_GAP_H", 2));
+                if (fin is { } f && (seenFinal is null || f.Close > seenFinal.Value.Close))
+                    seenFinal = f;
                 if (seenFinal is null) continue;                             // no block has finished yet
-                DateTime lastClose = seenFinal.Value;
+                DateTime lastClose = seenFinal.Value.Close;
 
                 var fireAt = lastClose.AddMinutes(delayMin);
                 var now    = DateTime.UtcNow;
                 if (now < fireAt) continue;                                  // still inside the grace period
                 if ((now - fireAt).TotalMinutes > maxLateMin) continue;      // far too late to be this day's
-                // The day a session BELONGS to, not the date it closed on: the last block now closes ~01:45,
-                // which carried tomorrow's date into the label and the marker. Same 04:00 rollover as the
-                // counts line in ev_report_discord.py, so one post per working day either way.
-                string day = lastClose.AddHours(-4).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                // The day a session BELONGS to, not the date it closed on: the last block closes after
+                // midnight, and its close date would carry tomorrow into the label and the marker.
+                string day = seenFinal.Value.Day;
                 // The marker gained a "day:" prefix with that change. A marker from the older code holds the
                 // CLOSE date bare, and that day would equal the next night's working day: compared as-is, the
                 // first night after the switch would be skipped as "already dropped".
@@ -1668,6 +1653,39 @@ internal static class Program
                 try { await Task.Delay(TimeSpan.FromMinutes(5), ct); } catch { return; }
             }
         }
+    }
+
+    /// <summary>The LATEST window of the sidecar's plan that ends its day and has closed by <paramref name="nowUtc"/>,
+    /// with the day it belongs to; null when none has.
+    ///
+    /// <para><b>BY THE SIDECAR'S DAY LABELS</b> (2026-12-22). Each window in /debug/schedule now carries the service
+    /// day the planner authored it for ("day"), so a window is day-final when the next one belongs to another day.
+    /// "The last window whose close falls on today's date" is not it: the night block closes after midnight and
+    /// would fire the report mid-session. Nor is the overnight gap any more - a plan that runs all night has none.</para>
+    ///
+    /// <para><b>THE GAP RULE, ONLY WITHOUT LABELS</b> (a sidecar older than the labels): day-final when the next window
+    /// opens more than <paramref name="gapH"/> hours later, dated by close minus 4 h. Within-day gaps measured
+    /// 0.8-1.6 h in December, the overnight one 2.5-3.5 h once the night runs to 03:30, so EV_REPORT_DAY_GAP_H
+    /// defaults to 2.</para>
+    ///
+    /// <para>A window with nothing after it is day-final either way.</para></summary>
+    internal static (DateTime Close, string Day)? ReportDayFinal(
+        IReadOnlyList<(DateTime Open, DateTime Close, string? Day)> plan, DateTime nowUtc, double gapH)
+    {
+        var ws = plan.OrderBy(w => w.Open).ToList();
+        bool labelled = ws.Count > 0 && ws.All(w => DateTime.TryParseExact(w.Day, "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
+        (DateTime Close, string Day)? best = null;
+        for (int i = 0; i < ws.Count; i++)
+        {
+            bool dayFinal = i == ws.Count - 1 || (labelled
+                ? ws[i + 1].Day != ws[i].Day
+                : (ws[i + 1].Open - ws[i].Close).TotalHours > gapH);
+            if (!dayFinal || ws[i].Close > nowUtc || (best is not null && ws[i].Close <= best.Value.Close)) continue;
+            best = (ws[i].Close, labelled ? ws[i].Day!
+                                          : ws[i].Close.AddHours(-4).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+        return best;
     }
 
     /// <summary>Posts the live performance to Discord on a timer, so a session can be watched from away
@@ -2288,8 +2306,9 @@ internal static class Program
             EV_LIVE_STAKE_SIDE, EV_LIVE_STAKE_GAME, EV_LIVE_RETRY_COOLDOWN_SEC.
 
             END-OF-DAY REPORT: EV_REPORT_AFTER_BLOCKS (1 = on), EV_REPORT_DELAY_MIN (30, grace for the
-            slate to settle), EV_REPORT_DAY_GAP_H (4, the gap that separates one day's blocks from the
-            next), EV_REPORT_MAX_LATE_MIN (240, past which a missed drop is skipped rather than posted
+            slate to settle). The day's last block is read off the sidecar's day labels; only a sidecar
+            without them falls back to EV_REPORT_DAY_GAP_H (2, the gap that separates one day's blocks
+            from the next). EV_REPORT_MAX_LATE_MIN (240, past which a missed drop is skipped rather than posted
             late), EV_REPORT_INLINE_CHUNKS (0 = attachment only; N posts the report inline as up to N
             code blocks, and declines if it would need more). Needs DISCORD_WEBHOOK_URL and the sidecar
             running with PINNACLE_LIFECYCLE=1.

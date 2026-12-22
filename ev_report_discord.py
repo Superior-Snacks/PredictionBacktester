@@ -216,20 +216,51 @@ def reminders_due(root: str, today: "dt.date | None" = None) -> list:
     return out
 
 
-# A DAY'S COUNTS RUN 04:00 TO 04:00 UTC. Since 2026-11-09 the last session runs past midnight (20:45-01:45) and
-# the end-of-day drop fires ~02:15, so a calendar "today" counted only the fills since midnight. Any rollover
-# between the night's last close (02:00) and the morning's first open (06:00) gives each session its own day.
-DAY_ROLLOVER_H = 4
+# A DAY'S COUNTS FOLLOW THE SIDECAR'S SERVICE DAY (2026-12-22). Since 2026-11-09 the last session runs past midnight,
+# so a calendar "today" counted only the fills since midnight. A fixed 04:00 rollover fixed that until the night ran
+# later: a 03:30 close drops at ~04:00, when "now minus 4 h" is already the NEXT day (the weekly count would have
+# covered Tue..Mon and missed the Sunday it was about), and a night run past 04:00 splits its own session. Now the
+# drop counts the day the bot dated it (its label, from the planner), and each fill is dated by the planner's rule:
+# between midnight and an overnight PINNACLE_AUTOBLOCK_LATEST it is still yesterday's (block_scheduler.service_day).
+def env_value(env_path: str, name: str, default: str = "") -> str:
+    """A setting from the environment, else from .env (this script runs as a fresh process, so it reads the file)."""
+    v = (os.environ.get(name) or "").strip()
+    if not v and os.path.exists(env_path):
+        for line in io.open(env_path, encoding="utf-8", errors="replace"):
+            m = re.match(r'\s*(?:export\s+)?' + re.escape(name) + r'\s*=\s*["\']?([^"\'\s#]+)', line)
+            if m:
+                v = m.group(1)
+    return v or default
 
 
-def fills_line(root: str, now: "dt.datetime | None" = None, days: int = 1) -> str:
+def _minutes(hhmm: str) -> "int | None":
+    try:
+        h, m = hhmm.strip().split(":")
+        return int(h) * 60 + int(m)
+    except (ValueError, AttributeError):
+        return None
+
+
+def service_day(t: dt.datetime, earliest: str = "06:00", latest: str = "23:00") -> dt.date:
+    """The planner's service day of a naive LOCAL time: on an overnight plan (LATEST at or before EARLIEST) the hours
+    between midnight and LATEST still belong to yesterday. Same rule as the sidecar's BlockScheduler.service_day."""
+    e, l = _minutes(earliest), _minutes(latest)
+    if e is not None and l is not None and l <= e and t.hour * 60 + t.minute < l:
+        return t.date() - dt.timedelta(days=1)
+    return t.date()
+
+
+def fills_line(root: str, now: "dt.datetime | None" = None, days: int = 1, day: "dt.date | None" = None) -> str:
     """'live fills: N total · today M filled of K attempts'. Counts, not money: the operator reads this
     channel every two days on purpose, and a daily P&L number is exactly what they asked to keep out of it.
-    `days` = 7 for the weekly drop: the last seven session days, today included."""
+    `days` = 7 for the weekly drop: the last seven session days, today included. `day` = the session day the drop
+    is for (its label); without it, the service day of `now` (naive local, default the clock)."""
     import csv, glob
     total = 0; today_f = 0; today_a = 0
-    shift = dt.timedelta(hours=DAY_ROLLOVER_H)
-    today = ((now or dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)) - shift).date()
+    env = os.path.join(root, ".env")
+    earliest = env_value(env, "PINNACLE_AUTOBLOCK_EARLIEST", "06:00")    # the sidecar's defaults
+    latest = env_value(env, "PINNACLE_AUTOBLOCK_LATEST", "23:00")
+    today = day or service_day(now or dt.datetime.now(), earliest, latest)
     first = today - dt.timedelta(days=max(1, days) - 1)
     for f in glob.glob(os.path.join(root, "EvLive_*.csv")):
         try:
@@ -238,8 +269,9 @@ def fills_line(root: str, now: "dt.datetime | None" = None, days: int = 1) -> st
                     fc = float(r.get("FillCount") or 0)
                 except ValueError:
                     fc = 0.0
-                try:
-                    d = (dt.datetime.fromisoformat((r.get("At") or "")[:19]) - shift).date()
+                try:                                                     # At is UTC; the plan is in local time
+                    at = dt.datetime.fromisoformat((r.get("At") or "")[:19]).replace(tzinfo=dt.timezone.utc)
+                    d = service_day(at.astimezone().replace(tzinfo=None), earliest, latest)
                 except ValueError:
                     d = None
                 if fc >= 1:
@@ -257,7 +289,7 @@ def fills_line(root: str, now: "dt.datetime | None" = None, days: int = 1) -> st
 
 # THE END-OF-DAY DROP IS WEEKLY (user, 2026-11-30: "let's just fully move the report to only post on mondays to limit
 # temptations"). The bot still fires `--full --label "final block <day>"` after every day's last block, <day> being the
-# session's day (04:00 rollover). Only SUNDAY's session posts the report: its last block closes after midnight, so the
+# session's day (the planner's service day). Only SUNDAY's session posts the report: its last block closes after midnight, so the
 # drop lands early Monday with the whole week in it - fills counted over 7 days, kept pairs audited over 7 days. Every
 # other night runs NO report (the radar posts after each window keep ev_settlements.jsonl current) and posts only what
 # carries no P&L and should not wait a week: a kept-pairs WARNING (that line starts with ⚠) and a due reminder.
@@ -839,7 +871,7 @@ def main() -> int:
     # the digest on request.
     if a.full:
         weekly = weekly_day is not None
-        fl = fills_line(a.root, days=7 if weekly else 1)
+        fl = fills_line(a.root, days=7 if weekly else 1, day=drop_day(a.label))
         fwd = forward_line(a.root)
         kept = kept_line(a.root, hours=168 if weekly else 24)
         due = reminders_due(a.root)

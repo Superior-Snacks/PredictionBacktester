@@ -2192,6 +2192,60 @@ public static class SelfTest
                   "unpaired: not started yet = no alert");
         }
 
+        // ── End-of-day report: the day's last block, by the sidecar's day labels (2026-12-22) ────────────────────
+        {
+            static DateTime U(int d, int h, int m) => new(2026, 12, d, h, m, 0, DateTimeKind.Utc);
+            static List<(DateTime Open, DateTime Close, string? Day)> Plan(params (DateTime O, DateTime C, string? D)[] w)
+                => w.Select(x => (x.O, x.C, x.D)).ToList();
+            const string D21 = "2026-12-21", D22 = "2026-12-22";
+
+            // The live plan from 12-22: 06:00 .. 03:30, the night block closing after midnight.
+            var night0330 = Plan((U(21, 7, 15), U(21, 12, 15), D21), (U(21, 13, 15), U(21, 18, 15), D21),
+                                 (U(21, 19, 15), U(21, 22, 15), D21), (U(21, 23, 15), U(22, 3, 30), D21),
+                                 (U(22, 7, 15), U(22, 12, 15), D22));
+            var f1 = Program.ReportDayFinal(night0330, U(22, 3, 31), 2);
+            Check(f1 is { } a1 && a1.Close == U(22, 3, 30) && a1.Day == D21,
+                  "03:30 plan: the 23:15-03:30 block ends Monday's day and is dated Monday", $"{f1}");
+            Check(Program.ReportDayFinal(night0330, U(21, 18, 20), 2) is null,
+                  "03:30 plan: at 18:20 the 18:15 close is NOT the day's end");
+
+            // All night: every gap is about an hour, so no gap rule can find the turn - the labels do.
+            var allNight = Plan((U(21, 5, 15), U(21, 10, 15), D21), (U(21, 11, 15), U(21, 16, 15), D21),
+                                (U(21, 17, 15), U(21, 22, 15), D21), (U(21, 23, 15), U(22, 4, 0), D21),
+                                (U(22, 5, 15), U(22, 10, 15), D22));
+            var f2 = Program.ReportDayFinal(allNight, U(22, 4, 1), 2);
+            Check(f2 is { } a3 && a3.Close == U(22, 4, 0) && a3.Day == D21,
+                  "all-night plan: the block closing at the 04:00 turn ends Monday", $"{f2}");
+            var unlabelled = allNight.Select(w => (w.Open, w.Close, (string?)null)).ToList();
+            Check(Program.ReportDayFinal(unlabelled, U(22, 4, 1), 2) is null,
+                  "all-night plan WITHOUT labels: the gap rule finds no day's end (why the labels exist)");
+
+            // A sidecar older than the labels: the gap rule, dated by close minus 4 h.
+            var old = night0330.Select(w => (w.Open, w.Close, (string?)null)).ToList();
+            var f3 = Program.ReportDayFinal(old, U(22, 3, 31), 2);
+            Check(f3 is { } a4 && a4.Close == U(22, 3, 30) && a4.Day == D21,
+                  "no labels: the 03:30 -> 07:15 gap (3.75h > 2h) still ends Monday", $"{f3}");
+            var mixed = allNight.Select((w, i) => (w.Open, w.Close, i == 2 ? null : w.Day)).ToList();
+            Check(Program.ReportDayFinal(mixed, U(22, 4, 1), 2) is null,
+                  "one window without a label = the gap rule for all (no half-labelled guess)");
+
+            // A mid-day break the size of the 12-14 maintenance (5.3 h) is not the day's end when the labels say so.
+            var maint = Plan((U(14, 7, 15), U(14, 10, 0), "2026-12-14"), (U(14, 15, 20), U(14, 20, 15), "2026-12-14"),
+                             (U(15, 7, 15), U(15, 12, 15), "2026-12-15"));
+            Check(Program.ReportDayFinal(maint, U(14, 11, 0), 2) is null,
+                  "labels: a 5.3 h mid-day break does not fire the day's report (the gap rule would)");
+            Check(Program.ReportDayFinal(maint.Select(w => (w.Open, w.Close, (string?)null)).ToList(), U(14, 11, 0), 2) is not null,
+                  "  ...and the gap rule does fire there");
+
+            // The latest finished day-final wins; a window with nothing after it ends its day.
+            var two = Plan((U(20, 23, 15), U(21, 3, 30), "2026-12-20"), (U(21, 7, 15), U(21, 12, 15), D21),
+                           (U(21, 23, 15), U(22, 3, 30), D21));
+            Check(Program.ReportDayFinal(two, U(22, 3, 35), 2) is { } a5 && a5.Close == U(22, 3, 30) && a5.Day == D21,
+                  "two days ended: the later one is reported");
+            Check(Program.ReportDayFinal(two, U(21, 13, 0), 2) is { } a6 && a6.Day == "2026-12-20",
+                  "before tonight's close: yesterday's end is the latest");
+        }
+
         Console.WriteLine();
         Console.WriteLine($"{_pass} passed, {_fail} failed.");
         return _fail == 0 ? 0 : 1;

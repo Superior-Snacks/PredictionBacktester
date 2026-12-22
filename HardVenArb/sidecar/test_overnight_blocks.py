@@ -169,6 +169,94 @@ def main() -> int:
     r.append(check("a daytime pin at 00:30: only today's and tomorrow's (yesterday's is past)",
                    [o for o, c, _ in day_wins], [loc(2026, 11, 11, 6, 45), loc(2026, 11, 12, 6, 45)]))
 
+    # ── ALL NIGHT (2026-12-22): EARLIEST == LATEST is a 24-hour service day ─────────────────────────────
+    def allnight(pins, budget=20.0):
+        return bsch.BlockScheduler(FakeLifecycle(pins), [33], "unused.json", hours="06,12,18", budget_h=budget,
+                                   min_gap=50, jitter=7, earliest="04:00", latest="04:00", objective="inplay")
+    an = allnight([])
+    amd = lambda t: (an.service_day(t)[0].date().isoformat(), an.service_day(t)[1])
+    r.append(check("all night: 03:59 is still yesterday's day, minute 1679", amd(datetime(2026, 12, 23, 3, 59)),
+                   ("2026-12-22", 1679)))
+    r.append(check("all night: 04:00 starts today's", amd(datetime(2026, 12, 23, 4, 0)), ("2026-12-23", 240)))
+    r.append(check("all night: the day ends at minute 1680 (04:00 tomorrow)",
+                   an.service_day(datetime(2026, 12, 23, 12))[3], 1680))
+    r.append(check("all night: pin 23:15-04:00 -> (1395, 1680)", an.pin_minutes("23:15-04:00"), (1395, 1680)))
+    r.append(check("all night: pin 03:00-04:00 -> (1620, 1680)", an.pin_minutes("03:00-04:00"), (1620, 1680)))
+    r.append(check("all night: pin 04:15-09:15 -> (255, 555)", an.pin_minutes("04:15-09:15"), (255, 555)))
+    r.append(check("overnight flag: 06:00..03:30 yes, 04:00..04:00 yes, 06:00..23:00 no",
+                   (scheduler([], latest="03:30").overnight, an.overnight, scheduler([], latest="23:00").overnight),
+                   (True, True, False)))
+
+    # The pass at the start of the day. On the live 06:00..03:30 plan nothing changes.
+    r.append(check("06:00..03:30: re-authors at 06,12,18 exactly as configured",
+                   scheduler([], latest="03:30")._passes, [360, 720, 1080]))
+    r.append(check("06:00..23:00 (same-day): no extra pass", scheduler([], latest="23:00")._passes, [360, 720, 1080]))
+    r.append(check("all night 04:00: a pass at 04:00 joins 06,12,18", an._passes, [240, 360, 720, 1080]))
+    r.append(check("all night: at 03:00 the next pass is 04:00, in an hour",
+                   an._secs_until_next(datetime(2026, 12, 23, 3, 0)), (3600.0, 240)))
+    r.append(check("all night: at 18:30 the next pass is tomorrow 04:00",
+                   an._secs_until_next(datetime(2026, 12, 23, 18, 30)), (9.5 * 3600, 240)))
+    r.append(check("status lists the passes", an.status()["passes"], ["04:00", "06:00", "12:00", "18:00"]))
+
+    # THE TURN KEEPS ITS GAP: at the 04:00 pass, yesterday's 23:15-04:00 has just closed; matches at 04:00-05:00
+    # would pull today's first block to 04:15 - 15 minutes after it.
+    real_load = bb.load_starts
+    try:
+        base = datetime(2026, 12, 23)
+        hours = [4, 4, 4, 4, 4, 4, 5, 5, 9, 9, 13, 13, 18, 19, 21, 22, 23, 23, 26, 26]
+        board = [sched.Game(utc(base + timedelta(hours=h)), "Tennis", str(i)) for i, h in enumerate(hours)]
+        bb.load_starts = lambda *a, **k: [g for g in board
+                                          if k["window"][0] <= bb.local_naive(g[0]) < k["window"][1]]
+        prev = ["05:15-10:15", "11:15-16:15", "17:15-22:15", "23:15-04:00"]
+        sp = allnight(prev)._author("test", now=datetime(2026, 12, 23, 4, 0, 5))
+        first = min(an.pin_minutes(x)[0] for x in sp.split(",")) if sp else None
+        r.append(check("all night 04:00 pass: today's first block opens >= 50 min after yesterday's 04:00 close "
+                       "(05:15 on the :15/:45 grid)", first, 315))
+        r.append(check("  ...and every block stays inside the day (<= 04:00 tomorrow)",
+                       sp is not None and all(an.pin_minutes(x)[1] <= 1680 for x in sp.split(",")), True))
+        early = ["05:15-10:15", "11:15-16:15", "17:15-22:15", "23:15-02:00"]
+        sp2 = allnight(early)._author("test", now=datetime(2026, 12, 23, 4, 0, 5))
+        first2 = min(an.pin_minutes(x)[0] for x in sp2.split(",")) if sp2 else None
+        r.append(check("  ...but when yesterday ended at 02:00 the 04:15 open is free", first2, 255))
+        live = scheduler(["07:15-12:15", "13:15-18:15", "19:15-22:15", "23:15-03:30"], latest="03:30", budget=17.5)
+        sp3 = live._author("test", now=datetime(2026, 12, 23, 6, 0, 5))
+        r.append(check("06:00..03:30 at 06:00: the 03:30 close is 2.5 h back - the first block may open at 06:15",
+                       min(live.pin_minutes(x)[0] for x in sp3.split(",")) if sp3 else None, 375))
+    finally:
+        bb.load_starts = real_load
+
+    # DAY LABELS for the EV bot's end-of-day report (GET /debug/schedule).
+    iso = lambda y, m, d, h, mi: utc(datetime(y, m, d, h, mi)).isoformat() + "Z"
+    def labelled(s, spans):
+        st = {"windows_detail": [{"open": iso(*a), "close": iso(*b)} for a, b in spans]}
+        s.label_days(st)
+        return [w.get("day") for w in st["windows_detail"]], st.get("day_turns_at")
+    r.append(check("labels, 06:00..03:30: the 23:15-03:30 block is Monday's, Tuesday's 06:08 open is Tuesday's",
+                   labelled(scheduler([], latest="03:30"),
+                            [((2026, 12, 21, 19, 15), (2026, 12, 21, 22, 15)),
+                             ((2026, 12, 21, 23, 15), (2026, 12, 22, 3, 30)),
+                             ((2026, 12, 22, 6, 8), (2026, 12, 22, 11, 15))]),
+                   (["2026-12-21", "2026-12-21", "2026-12-22"], "03:30")))
+    r.append(check("labels, all night: a close jittered to 04:07 is still Monday's; the 03:53 open of Tuesday's "
+                   "first block is Tuesday's (dated by the middle)",
+                   labelled(an, [((2026, 12, 21, 23, 15), (2026, 12, 22, 4, 7)),
+                                 ((2026, 12, 22, 3, 53), (2026, 12, 22, 9, 15))]),
+                   (["2026-12-21", "2026-12-22"], "04:00")))
+    r.append(check("labels, same-day plan: the calendar day, turning at 00:00",
+                   labelled(scheduler([], latest="23:00"), [((2026, 12, 21, 7, 15), (2026, 12, 21, 12, 15))]),
+                   (["2026-12-21"], "00:00")))
+    bad = {"windows_detail": [{"open": "garbage", "close": None}]}
+    an.label_days(bad)
+    r.append(check("labels: an unreadable window is left unlabelled, not a crash", "day" in bad["windows_detail"][0], False))
+
+    # ONLY_HOURS 04:00-04:00 = 24 h allowed, cut at the turn.
+    t_loc = lambda d, h, mi: utc(datetime(2026, 12, d, h, mi))
+    clipped = sched.clip_to_allowed([(t_loc(21, 23, 12), t_loc(22, 4, 7), 3), (t_loc(22, 4, 8), t_loc(22, 9, 15), 2)],
+                                    sched.parse_pin_hours("04:00-04:00"), now=t_loc(21, 22, 0))
+    r.append(check("ONLY_HOURS 04:00-04:00 cuts a 04:07 close back to 04:00 and keeps the 04:08 block whole",
+                   [(o, c) for o, c, _ in clipped],
+                   [(t_loc(21, 23, 12), t_loc(22, 4, 0)), (t_loc(22, 4, 8), t_loc(22, 9, 15))]))
+
     n = sum(r)
     print(f"\n{n}/{len(r)} passed")
     return 0 if n == len(r) else 1

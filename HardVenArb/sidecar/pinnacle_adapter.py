@@ -1076,7 +1076,7 @@ class PinnacleAdapter(BookAdapter):
             except (ValueError, IndexError):
                 _overnight = False
             print(f"[PINNACLE] AUTO-BLOCK on — authoring work windows at startup then daily at "
-                  f"{self._autoblock_hours} local, budget {self._autoblock_budget_h:g}h, "
+                  f"{','.join(_bs['passes'])} local, budget {self._autoblock_budget_h:g}h, "
                   f"window {self._autoblock_earliest}-{self._autoblock_latest}"
                   f"{' (runs past midnight)' if _overnight else ''}, "
                   f"objective {_bs['objective']}, weights {_bs['weights'] or 'off'}. "
