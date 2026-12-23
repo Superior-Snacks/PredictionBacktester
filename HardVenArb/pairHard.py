@@ -51,6 +51,7 @@ import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 
@@ -107,20 +108,75 @@ CLASSIC_SERIES = {
 }
 
 
-def fetch_open_events() -> list[dict]:
-    """All open events (paginated), with nested markets. Public endpoint — no auth."""
-    events, cursor = [], ""
-    while True:
-        params = {"status": "open", "with_nested_markets": "true", "limit": 200}
-        if cursor:
-            params["cursor"] = cursor
-        r = requests.get(f"{KALSHI_BASE}/events", params=params, timeout=30)
-        r.raise_for_status()
-        data = r.json()
-        events.extend(data.get("events", []))
-        cursor = data.get("cursor", "")
-        if not cursor:
-            break
+# ── THE KALSHI READ (2026-12-22) ─────────────────────────────────────────────────────────────────────────────
+# This used to page through EVERY open Kalshi event - 81 pages, 316 MB, 16k events, ~1.5 GB in memory (measured
+# 2026-12-22) - to keep the ~15 series the active sports use, back to back and with no retry, so ONE refused or
+# slow page anywhere in the 81 failed the whole scaffold. From 12-20 18:49 it failed on ~9 runs in 10, and from
+# 12-21 12:51 on every run: cross_pairs.json froze for 28 hours, nothing new paired, and the 24 ITF rows of the
+# last good run never got their Pinnacle side (tennis: zero evaluations 12-21 and 12-22). The same script PACED at
+# one request a second succeeded (83 requests, 118 s), so the script was fine and the read was the fault.
+# Kalshi now meters it: a nested-markets /events call reports `x-ratelimit-cost: 100` against
+# `x-ratelimit-limit: 600`, so ~6 calls back to back drain the budget - which is about where the scheduled runs died
+# (seconds in, ~70 MB used, on 12-22 16:31). At one call a second nothing was refused (98 calls measured).
+# Now: ask Kalshi for just the series we keep (/events?series_ticker=, one ~100 KB page each, ~17 calls), one a
+# second, and retry what is plausibly transient. --all / --series PREFIXES still need the full listing and get the
+# same pacing and retries.
+KALSHI_PAUSE_SEC = float(os.environ.get("HARDVEN_PAIR_KALSHI_PAUSE_SEC", "1.0"))   # between Kalshi requests
+KALSHI_RETRY_WAITS = (2.0, 5.0, 15.0)            # seconds before retry 1, 2, 3 (a Retry-After header wins if longer)
+
+
+def _kalshi_get(path: str, params: dict) -> dict:
+    """One public Kalshi GET, as parsed JSON. Retries a 429, a 5xx and a network error/timeout up to
+    len(KALSHI_RETRY_WAITS) times; any other 4xx is a real refusal and raises at once. Raises when the retries
+    run out - the scaffold must fail WHOLE rather than write a file missing a series (the merge would then drop
+    every row of that series, live pairs included, until the next good run)."""
+    url = f"{KALSHI_BASE}{path}"
+    for attempt in range(len(KALSHI_RETRY_WAITS) + 1):
+        wait = KALSHI_RETRY_WAITS[attempt] if attempt < len(KALSHI_RETRY_WAITS) else None
+        try:
+            r = requests.get(url, params=params, timeout=30)
+        except requests.RequestException as ex:
+            if wait is None:
+                raise
+            why = type(ex).__name__
+        else:
+            if r.status_code == 429 or r.status_code >= 500:
+                if wait is None:
+                    r.raise_for_status()
+                why = f"HTTP {r.status_code}"
+                try:
+                    wait = max(wait, float(r.headers.get("Retry-After") or 0))
+                except ValueError:
+                    pass
+            else:
+                r.raise_for_status()                  # 2xx passes, any other 4xx raises
+                return r.json()
+        print(f"[KALSHI] {why} on {path} ({params.get('series_ticker') or 'all events'}) - "
+              f"retry {attempt + 1}/{len(KALSHI_RETRY_WAITS)} in {wait:g}s")
+        time.sleep(wait)
+    raise RuntimeError("unreachable")
+
+
+def fetch_open_events(series=None) -> list[dict]:
+    """Open events with nested markets (public endpoint, no auth). `series` = exact series tickers: one query
+    per series. None = every open event on Kalshi (the full listing, for --all / --series prefixes)."""
+    events, first = [], True
+    for st in (sorted(series) if series is not None else [None]):
+        cursor = ""
+        while True:
+            params = {"status": "open", "with_nested_markets": "true", "limit": 200}
+            if st:
+                params["series_ticker"] = st
+            if cursor:
+                params["cursor"] = cursor
+            if not first:
+                time.sleep(KALSHI_PAUSE_SEC)
+            first = False
+            data = _kalshi_get("/events", params)
+            events.extend(data.get("events", []) or [])
+            cursor = data.get("cursor", "")
+            if not cursor:
+                break
     return events
 
 
@@ -233,9 +289,12 @@ def main() -> None:
     pair_floor = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=pair_grace_h)
     expired_n = 0
 
-    print("[KALSHI] fetching open events…")
+    # Exact series tickers can be asked for one by one (see THE KALSHI READ); --all and --series PREFIXES cannot.
+    by_series = None if (args.all or custom) else set(allowlist)
+    print(f"[KALSHI] fetching open events for {len(by_series)} series…" if by_series is not None
+          else "[KALSHI] fetching ALL open events…")
     paused_before = kalshi_trading_paused()
-    events = fetch_open_events()
+    events = fetch_open_events(by_series) if by_series is not None else fetch_open_events()
     # Either side of the read: a halt that began or ended during it froze part of what was read.
     kalshi_paused = bool(paused_before or kalshi_trading_paused())
     if kalshi_paused:
