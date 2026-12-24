@@ -40,6 +40,9 @@ Thursdays 03:00-05:00 New York (08:00-10:00 UTC in US winter) Kalshi does not tr
 nothing: 11-19's plan opened 07:39-12:40 and spent two hours of it in the halt. Those minutes are worth zero to the
 in-play objective (build_blocks.kalshi_dead_minutes), so the same budget lands on the next-best hours. A block that
 already opened is frozen as always. PINNACLE_BLOCK_SKIP_KALSHI_MAINT=0 values the halt like any other hour.
+STUBS (2026-12-24): in a block the halt cuts into, each stretch of trading must last PINNACLE_BLOCK_MIN_TRADE_MIN
+(default 30) minutes, or the planner does not open it - 12-24's 09:15-10:15 traded 13 minutes for a full login and
+radar run (see build_blocks.is_halt_stub). When the rule changes a plan, the pass logs the block it did not open.
 
 ALL NIGHT (2026-12-22)
 ----------------------
@@ -92,9 +95,10 @@ class BlockScheduler:
                  jitter: int = 7, earliest: str = "06:00", latest: str = "23:00",
                  horizon_h: int = 30, initial_delay: float = 20.0, paired_only: bool = True,
                  objective: str = "starts", curve_path: str | None = None, weights_path: str | None = None,
-                 skip_kalshi_maint: bool = True):
+                 skip_kalshi_maint: bool = True, min_trade_min: int = 30):
         self._lc = lifecycle
         self._skip_kalshi = bool(skip_kalshi_maint)          # Kalshi's Thursday halt is worth zero (in-play objective)
+        self._min_trade = max(int(min_trade_min or 0), 0)    # ...and a block it cuts into keeps this many minutes
         # "starts" (the original) or "inplay" (expected live minutes - see build_blocks). The curve is re-read
         # on every pass, so rebuilding live_curve.json takes effect at the next re-author without a restart.
         self._objective = "inplay" if (objective or "").strip().lower() == "inplay" else "starts"
@@ -222,10 +226,18 @@ class BlockScheduler:
         if dead:
             print(f"[BLOCKS] {why}: Kalshi's weekly maintenance {', '.join(str(bb.Block(a, b)) for a, b in dead)} "
                   "counts as zero (no trading) - its hours go elsewhere")
-        blocks = bb.optimise(starts, budget, self._min_gap, self._jitter,
-                             earliest, latest_min, now_min,
-                             objective="inplay" if curve else "starts", curve=curve,
-                             weights=weights, times=times, dead=dead)
+        plan = lambda min_trade: bb.optimise(starts, budget, self._min_gap, self._jitter,
+                                             earliest, latest_min, now_min,
+                                             objective="inplay" if curve else "starts", curve=curve,
+                                             weights=weights, times=times, dead=dead, min_trade_min=min_trade)
+        blocks = plan(self._min_trade)
+        if dead and self._min_trade:
+            # SAY WHAT THE STUB RULE CHANGED. Only a Thursday plan can differ, and the extra DP run is milliseconds.
+            stubs = bb.halt_stubs(plan(0), self._jitter, dead, self._min_trade)
+            if stubs:
+                print(f"[BLOCKS] {why}: not opening "
+                      + ", ".join(f"{b} (a {t}-min stretch of trading)" for b, t in stubs)
+                      + f" - the halt leaves under {self._min_trade} min; re-planned without it")
         allb = sorted(frozen + blocks)
         if not allb:
             print(f"[BLOCKS] {why}: nothing worth opening for the rest of today - pins unchanged.")
@@ -294,7 +306,7 @@ class BlockScheduler:
         return {"hours": self._hours, "budget_h": self._budget_h, "jitter": self._jitter,
                 "passes": [f"{m // 60:02d}:{m % 60:02d}" for m in self._passes],
                 "objective": self._objective, "window": f"{self._earliest}-{self._latest}",
-                "skip_kalshi_maint": self._skip_kalshi,
+                "skip_kalshi_maint": self._skip_kalshi, "min_trade_min": self._min_trade,
                 "weights": os.path.basename(self._weights_path) if self._weights_path else None,
                 "last_spec": self.last_spec, "last_error": self.last_error,
                 "last_run": self.last_run.isoformat() if self.last_run else None}

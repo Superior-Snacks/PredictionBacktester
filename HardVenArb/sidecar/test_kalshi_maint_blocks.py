@@ -2,11 +2,13 @@
 test_kalshi_maint_blocks.py - Kalshi's weekly halt in the block planner (2026-11-19). Thursdays 03:00-05:00 New York
 the EV bot cannot trade, so the planner values those minutes at zero and spends the day's budget elsewhere; and
 hour_value.py no longer counts them as watched. 11-19's real plan opened 07:39-12:40 and spent two hours in the halt.
+2026-12-24: a block the halt cuts into needs 30+ min of trading on each side of it (12-24's 09:15-10:15 traded 13).
 
     python test_kalshi_maint_blocks.py            # all PASS expected
 """
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -107,6 +109,39 @@ def main() -> int:
                    bb.optimise([(D(2026, 11, 19, 9),)] * 5, 300, 50, 7, 360, 1380, 0, dead=dead),
                    bb.optimise([(D(2026, 11, 19, 9),)] * 5, 300, 50, 7, 360, 1380, 0)))
 
+    # ── stubs: a block the halt leaves too short to trade is not opened (2026-12-24) ──
+    # 12-24's 06:00 plan opened 09:15-10:15 for a 10:00 reopen: 13 minutes of trading (8 on the worst-case jitter) for a
+    # whole login and on-close radar run, because the budget had hours to spare and the DP has no per-block cost.
+    r.append(check("12-24's stub on the worst-case jitter: 09:22-10:08 trades only 10:00-10:08",
+                   bb.trade_pieces(562, 608, dead), [(600, 608)]))
+    r.append(check("  ...8 tradeable minutes", bb.tradeable_minutes(562, 608, dead), 8))
+    r.append(check("  ...a stub at 30", bb.is_halt_stub(562, 608, dead, 30), True))
+    r.append(check("06:15-10:15 held open through the halt for the same 8 minutes is a stub too (per stretch)",
+                   bb.is_halt_stub(382, 608, dead, 30), True))
+    r.append(check("06:15-08:15 (one 98-min stretch before the halt) is not", bb.is_halt_stub(382, 488, dead, 30), False))
+    r.append(check("09:45-14:45 (278 min after the reopen) is not", bb.is_halt_stub(592, 878, dead, 30), False))
+    r.append(check("a block the halt does not cut into is never one, however short",
+                   bb.is_halt_stub(1000, 1046, dead, 60), False))
+    long_curve = (5, [1.0] * 48)                                 # live for 4 hours from the listed start
+    shape = [370] * 8 + [690] * 6 + [1080] * 4                   # 8 matches live until 10:10, 11:30 x6, 18:00 x4
+    opt = lambda **k: bb.optimise([], 1050, 50, 7, 360, 1650, 360, objective="inplay", curve=long_curve,
+                                  times=shape, dead=dead, **k)
+    old, new = opt(min_trade_min=0), opt(min_trade_min=30)
+    print(f"         12-24 shape: rule off {[str(b) for b in old]}  |  rule on {[str(b) for b in new]}")
+    r.append(check("rule off reproduces the stub", [(str(b), t) for b, t in bb.halt_stubs(old, 7, dead, 30)],
+                   [("09:15-10:15", 8)]))
+    r.append(check("  ...and is the optimiser's default (min_trade_min=0 = the plan before 12-24)", opt(), old))
+    r.append(check("rule on: no stub", bb.halt_stubs(new, 7, dead, 30), []))
+    r.append(check("  ...no block sits in the halt beyond one 15-min grid step", skips(new, dead), True))
+    r.append(check("  ...the rest of the plan is untouched", new, [b for b in old if str(b) != "09:15-10:15"]))
+    r.append(check("  ...and all it gives up is the stub's own 8 minutes",
+                   bb.expected_live(shape, old, long_curve, 7, dead=dead) - bb.expected_live(shape, new, long_curve, 7, dead=dead),
+                   bb.expected_live(shape, [bb.Block(555, 615)], long_curve, 7, dead=dead)))
+    r.append(check("no halt, no change (dead=[])",
+                   bb.optimise([], 1050, 50, 7, 360, 1650, 360, objective="inplay", curve=long_curve, times=shape,
+                               dead=[], min_trade_min=30),
+                   bb.optimise([], 1050, 50, 7, 360, 1650, 360, objective="inplay", curve=long_curve, times=shape)))
+
     # ── the scheduler on a real-shaped Thursday (machine-local clock, like the sidecar) ──
     real_load = bb.load_starts
     try:
@@ -145,8 +180,75 @@ def main() -> int:
         r.append(check("a Wednesday plan exists", spec_wed_on is not None, True))
         r.append(check("  ...and is identical with or without the rule", spec_wed_on, spec_wed_off))
         r.append(check("  ...and says nothing about the halt", "maintenance" in log_wed, False))
+
+        # the scheduler's 06:00 pass on 12-24's shape (production settings, a fixed 4-hour curve)
+        with tempfile.TemporaryDirectory() as cd:
+            cpath = os.path.join(cd, "live_curve.json")
+            with open(cpath, "w", encoding="utf-8") as fh:
+                json.dump({"step_min": 5, "curve": [1.0] * 48}, fh)
+            thu24, wed23 = datetime(2026, 12, 24), datetime(2026, 12, 23)
+            halt = bb.kalshi_dead_minutes(thu24, 1650)            # this machine's zone, as the scheduler uses
+            if len(halt) == 1 and 600 <= halt[0][1] <= 900:        # the shape below is built around a morning reopen
+                reopen = halt[0][1]
+                rel = [reopen - 230] * 8 + [reopen + 90] * 6 + [reopen + 480] * 4
+                board24 = [sched.Game(utc(day + timedelta(minutes=m)), "Tennis", f"s{day.day}-{i}")
+                           for day in (wed23, thu24) for i, m in enumerate(rel)]
+                bb.load_starts = lambda *a, **k: [g for g in board24
+                                                  if k["window"][0] <= bb.local_naive(g[0]) < k["window"][1]]
+
+                def plan24(day, **kw):
+                    s = bsch.BlockScheduler(FakeLifecycle([]), [33], "unused.json", hours="06,12,18,23",
+                                            budget_h=17.5, min_gap=50, jitter=7, earliest="06:00", latest="03:30",
+                                            objective="inplay", curve_path=cpath, **kw)
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        spec = s._author("test", now=day.replace(hour=6, second=5))
+                    return s, spec, out.getvalue()
+
+                s30, spec30, log30 = plan24(thu24)
+                s0, spec0, log0 = plan24(thu24, min_trade_min=0)
+                print(f"         12-24 06:00 pass: rule off {spec0}  |  rule on {spec30}")
+                blocks_of = lambda s, spec: [bb.Block(*s.pin_minutes(x)) for x in spec.split(",")]
+                stub0 = bb.halt_stubs(blocks_of(s0, spec0), 7, halt, 30)
+                r.append(check("scheduler, rule off: the 12-24 stub is planned", len(stub0), 1))
+                r.append(check("scheduler, rule on (the default): no stub",
+                               bb.halt_stubs(blocks_of(s30, spec30), 7, halt, 30), []))
+                r.append(check("  ...the rest of the plan is the same",
+                               spec30, ",".join(x for x in spec0.split(",") if stub0 and x != str(stub0[0][0]))))
+                r.append(check("  ...the log names the block it did not open",
+                               bool(stub0) and f"not opening {stub0[0][0]}" in log30 and "re-planned without it" in log30,
+                               True))
+                r.append(check("  ...rule off logs nothing of the kind", "not opening" in log0, False))
+                r.append(check("status() reports the rule (30 by default)", s30.status()["min_trade_min"], 30))
+                _, wed30, wlog30 = plan24(wed23)
+                _, wed0, _ = plan24(wed23, min_trade_min=0)
+                r.append(check("Wednesday: the rule changes nothing", wed30, wed0))
+                r.append(check("  ...and logs nothing", "not opening" in wlog30, False))
+                r.append(check("PINNACLE_BLOCK_SKIP_KALSHI_MAINT=0 turns it off with the rest of the halt rule",
+                               plan24(thu24, skip_kalshi_maint=False)[1],
+                               plan24(thu24, skip_kalshi_maint=False, min_trade_min=0)[1]))
+            else:
+                print(f"         (12-24 scheduler checks skipped: this machine's halt on the plan's scale is {halt})")
     finally:
         bb.load_starts = real_load
+
+    # ── PINNACLE_BLOCK_MIN_TRADE_MIN ────────────────────────────────────────────
+    saved = os.environ.get("PINNACLE_BLOCK_MIN_TRADE_MIN")
+    try:
+        got = {}
+        for v in (None, "", "45", "0", "junk", "-5"):
+            if v is None:
+                os.environ.pop("PINNACLE_BLOCK_MIN_TRADE_MIN", None)
+            else:
+                os.environ["PINNACLE_BLOCK_MIN_TRADE_MIN"] = v
+            got[v] = bb.env_min_trade()
+        r.append(check("env: unset / empty / junk = 30, a number is read, 0 = off, negative = 0", got,
+                       {None: 30, "": 30, "45": 45, "0": 0, "junk": 30, "-5": 0}))
+    finally:
+        if saved is None:
+            os.environ.pop("PINNACLE_BLOCK_MIN_TRADE_MIN", None)
+        else:
+            os.environ["PINNACLE_BLOCK_MIN_TRADE_MIN"] = saved
 
     # ── hour_value: halt minutes are not 'warm' ───────────────────────────────────
     with tempfile.TemporaryDirectory() as d:

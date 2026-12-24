@@ -152,6 +152,64 @@ def kalshi_dead_minutes(midnight, span_min, local_tz=None):
     return out
 
 
+# -- stubs: a block the halt leaves too short (2026-12-24) ---------------------------------------------------------
+# Zero-valued halt minutes were not enough on their own. The optimiser has no per-block cost, so with budget to spare it
+# opens ANY block worth more than nothing, and 12-24's 06:00 plan put 09:15-10:15 against a 10:00 reopen: it opened
+# 09:19 and closed 10:13, so it traded for 13 minutes (8 on the worst-case jitter) and still cost a login and an
+# on-close radar run. In a block that the halt cuts into, every stretch of trading (before it, after it) must therefore
+# last `min_trade_min` (PINNACLE_BLOCK_MIN_TRADE_MIN, default 30) minutes on the worst-case jitter span the optimiser
+# scores by. Per stretch, not in total, or the same 8 minutes come back as a block held open through the whole halt
+# (is_halt_stub). The rule only ever looks at blocks the halt cuts into: one outside it is a single stretch of at least
+# min_len - 2 x jitter = 46 minutes.
+def env_min_trade(default=30):
+    """PINNACLE_BLOCK_MIN_TRADE_MIN as an int (0 = off); unset or unreadable = `default`."""
+    try:
+        return max(int((os.environ.get("PINNACLE_BLOCK_MIN_TRADE_MIN") or "").strip() or default), 0)
+    except ValueError:
+        return default
+
+
+def trade_pieces(lo, hi, dead):
+    """[lo, hi) minus every `dead` range: the stretches that can trade, in order."""
+    pieces = [(lo, hi)]
+    for a, b in sorted(dead or ()):
+        nxt = []
+        for x, y in pieces:
+            if b <= x or a >= y:
+                nxt.append((x, y))
+                continue
+            if x < a:
+                nxt.append((x, a))
+            if b < y:
+                nxt.append((b, y))
+        pieces = nxt
+    return pieces
+
+
+def tradeable_minutes(lo, hi, dead):
+    """Minutes of [lo, hi) outside every `dead` range."""
+    return sum(y - x for x, y in trade_pieces(lo, hi, dead))
+
+
+def is_halt_stub(lo, hi, dead, min_trade_min):
+    """True for a span [lo, hi) the halt cuts into that leaves ANY stretch of trading under `min_trade_min`. Per
+    stretch, not in total: banning 09:15-10:15 alone made 12-24's plan stretch 06:15-08:15 to 06:15-10:15, through the
+    whole halt, for the same 8 minutes after the reopen."""
+    pieces = trade_pieces(lo, hi, dead)
+    return pieces != [(lo, hi)] and any(y - x < min_trade_min for x, y in pieces)
+
+
+def halt_stubs(blocks, jitter_min, dead, min_trade_min):
+    """The blocks of a plan that is_halt_stub() rejects, as (block, its shortest stretch of trading in minutes, on the
+    worst-case jitter)."""
+    out = []
+    for b in blocks:
+        lo, hi = b.open_min + jitter_min, b.close_min - jitter_min
+        if is_halt_stub(lo, hi, dead, min_trade_min):
+            out.append((b, min(y - x for x, y in trade_pieces(lo, hi, dead))))
+    return out
+
+
 def _live_value(times, curve, weights, lo, hi, dead=None):
     """Prefix sums of expected live VALUE per minute on [lo, hi): over every listed start, P(live) at that minute
     times the weight of the clock hour it falls in (zero inside `dead`). A window [a, b) is then worth
@@ -192,7 +250,8 @@ def expected_live(times, blocks, curve, jitter_min=0, weights=None, dead=None):
 
 # -- the optimiser ------------------------------------------------------------------------------------------
 def optimise(starts, budget_min, min_gap_min, jitter_min, earliest_min, latest_min, now_min,
-             min_len=60, max_len=300, objective="starts", curve=None, weights=None, times=None, dead=None):
+             min_len=60, max_len=300, objective="starts", curve=None, weights=None, times=None, dead=None,
+             min_trade_min=0):
     """Pick non-overlapping windows maximising coverage, subject to a total-minutes budget.
 
     Coverage is covered STARTS by default, or expected LIVE minutes with objective="inplay" and a curve (see
@@ -203,6 +262,8 @@ def optimise(starts, budget_min, min_gap_min, jitter_min, earliest_min, latest_m
     exactly the unweighted one. `times` = listed starts already in minutes from the plan's midnight, which a plan
     running past midnight needs (it may exceed 1440); without it they are read off the start datetimes.
     `dead` (in-play only) = minute ranges worth zero, Kalshi's weekly halt (see kalshi_dead_minutes).
+    `min_trade_min` (in-play, with `dead`) = a candidate the halt cuts into must keep this many tradeable minutes on
+    its worst-case jitter span, or it is not a candidate (see is_halt_stub). 0 = off, the plan before 2026-12-24.
 
     Weighted interval scheduling with a budget - a DP over candidates sorted by close time, NOT a search over
     combinations: at ~288 candidates the exhaustive form is C(288,4) ~ 283M and does not finish.
@@ -226,6 +287,7 @@ def optimise(starts, budget_min, min_gap_min, jitter_min, earliest_min, latest_m
     if inplay and dead and weights is None:
         weights = [1.0] * 24                               # unweighted, but on the path that can zero minutes
     weighted = inplay and weights is not None
+    stub_guard = inplay and bool(dead) and min_trade_min > 0
     if weighted:                                           # one prefix pass, then every candidate is O(1)
         val = _live_value(times, curve, weights, earliest_min, max(latest_min, earliest_min), dead)
         vat = lambda x: val[min(max(x - earliest_min, 0), len(val) - 1)]
@@ -241,6 +303,8 @@ def optimise(starts, budget_min, min_gap_min, jitter_min, earliest_min, latest_m
                 break
             lo, hi = o + jitter_min, c - jitter_min
             if inplay:
+                if stub_guard and is_halt_stub(lo, hi, dead, min_trade_min):
+                    continue                               # the halt leaves it too short to be worth opening
                 n = vat(hi) - vat(lo) if weighted else sum(cm(hi - t) - cm(lo - t) for t in times)
                 if n < 0.5:                                # under half an expected live minute: not a candidate
                     continue
@@ -343,6 +407,9 @@ def main() -> int:
     ap.add_argument("--curve", default="", help="live_curve.json for --objective inplay (default: beside this file)")
     ap.add_argument("--keep-kalshi-maintenance", action="store_true",
                     help="value Kalshi's Thursday halt like any other hour (default: worth zero, in-play objective)")
+    ap.add_argument("--min-trade", type=int, default=env_min_trade(),
+                    help="a block Kalshi's halt cuts into must keep this many tradeable minutes (default: "
+                         "PINNACLE_BLOCK_MIN_TRADE_MIN or 30; 0 = off)")
     a = ap.parse_args()
     curve = load_curve(a.curve or None) if a.objective == "inplay" else None
     if a.objective == "inplay" and curve is None:
@@ -397,7 +464,7 @@ def main() -> int:
         print("[BLOCKS] Kalshi's weekly maintenance %s counts as zero (no trading) - its hours go elsewhere"
               % ", ".join(str(Block(x, y)) for x, y in dead))
     blocks = optimise(starts, budget, a.min_gap, plan_jitter, earliest, hm(a.latest), now_min,
-                      objective="inplay" if curve else "starts", curve=curve, dead=dead)
+                      objective="inplay" if curve else "starts", curve=curve, dead=dead, min_trade_min=a.min_trade)
     allb = sorted(frozen + blocks)
     if not allb:
         print("[BLOCKS] nothing worth opening - leaving the schedule untouched.")

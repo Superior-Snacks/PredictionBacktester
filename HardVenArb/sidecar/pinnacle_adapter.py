@@ -1050,6 +1050,7 @@ class PinnacleAdapter(BookAdapter):
         # Needs the lifecycle (it owns set_pins) and is a no-op without it.
         if self._autoblock_on and self._lifecycle is not None:
             from block_scheduler import BlockScheduler
+            from build_blocks import env_min_trade
             self._blocks = BlockScheduler(
                 self._lifecycle, self._lifecycle_sports,
                 os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cross_pairs.json"),
@@ -1067,7 +1068,10 @@ class PinnacleAdapter(BookAdapter):
                 # in-play only: each live minute at its clock hour's measured value (hour_value.py). Unset = off.
                 weights_path=os.environ.get("PINNACLE_BLOCK_WEIGHTS") or None,
                 # in-play only: Kalshi's Thursday halt is worth zero, so its hours go elsewhere (2026-11-19).
-                skip_kalshi_maint=os.environ.get("PINNACLE_BLOCK_SKIP_KALSHI_MAINT", "1") != "0")
+                skip_kalshi_maint=os.environ.get("PINNACLE_BLOCK_SKIP_KALSHI_MAINT", "1") != "0",
+                # ...and a block the halt cuts into needs 30+ min of trading each side of it, or it is not opened
+                # (12-24's 09:15-10:15 traded 13 min). PINNACLE_BLOCK_MIN_TRADE_MIN, 0 = off.
+                min_trade_min=env_min_trade())
             self._blocks_task = asyncio.create_task(self._blocks.run())
             _bs = self._blocks.status()
             try:
@@ -1075,11 +1079,13 @@ class PinnacleAdapter(BookAdapter):
                 _overnight = _m(self._autoblock_latest) <= _m(self._autoblock_earliest)
             except (ValueError, IndexError):
                 _overnight = False
+            _stubs = (f", Kalshi-halt stubs under {_bs['min_trade_min']} min dropped"
+                      if (_bs["skip_kalshi_maint"] and _bs["min_trade_min"]) else "")
             print(f"[PINNACLE] AUTO-BLOCK on — authoring work windows at startup then daily at "
                   f"{','.join(_bs['passes'])} local, budget {self._autoblock_budget_h:g}h, "
                   f"window {self._autoblock_earliest}-{self._autoblock_latest}"
                   f"{' (runs past midnight)' if _overnight else ''}, "
-                  f"objective {_bs['objective']}, weights {_bs['weights'] or 'off'}. "
+                  f"objective {_bs['objective']}, weights {_bs['weights'] or 'off'}{_stubs}. "
                   f"Static PINNACLE_PIN_HOURS is only the cold-start fallback now.")
             cadence = (f"every {self._pair_interval_min} min (intraday — pairs live/late-appearing games)"
                        if self._pair_interval_min > 0 else f"daily {self._pair_hour:02d}:00 local")
