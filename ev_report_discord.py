@@ -86,6 +86,23 @@ def radar_rows(out: str) -> list[tuple[bool, str, str, str]]:
     return rows
 
 
+# THE SETTLEMENT LINE STAYS OFF DISCORD WHILE IT IS GREEN (user, 2026-12-30: "there is no real reason for it to be
+# there"). It is the lifetime test, not the rolling window these posts are about: it moves a few hundredths a week, and
+# its "% there" swings with the edge estimate (5%..23% since October) without anything having changed. It still votes
+# in the report's VERDICT, so a yellow or red one IS posted - otherwise the post would carry a non-green verdict with
+# no line to explain it. The full report (the weekly attachment, report_logs/) keeps it either way.
+def discord_radar_rows(out: str) -> list[tuple[bool, str, str, str]]:
+    """radar_rows() minus a green SETTLEMENT line (and any band lines under it) - what the Discord posts show."""
+    rows, hide = [], False
+    for row in radar_rows(out):
+        is_band, tag, name, _ = row
+        if not is_band:
+            hide = (name == "SETTLEMENT" and tag == "OK")
+        if not hide:
+            rows.append(row)
+    return rows
+
+
 def radar_line(is_band: bool, tag: str, name: str, rest: str) -> str:
     rest = clean(rest)
     rest = re.sub(r"\s*\((?:lifetime|red =|n=\d+; green|n=\d+[^)]*; red|green >=)[^)]*\)\s*$", "", rest)
@@ -95,11 +112,12 @@ def radar_line(is_band: bool, tag: str, name: str, rest: str) -> str:
 
 
 def radar_only(out: str) -> tuple[str, bool]:
-    """Just the rolling-health block: the five [OK|WATCH|STOP] lines and the verdict, as one short message.
-    This is the DEFAULT per-block post (PINNACLE_ON_CLOSE_CMD ... --radar): the two-day health check, and
-    nothing else, so the channel carries live/dark, errors, the radar, and one full report a day."""
+    """Just the rolling-health block: the four rolling [OK|WATCH|STOP] lines and the verdict, as one short message
+    (the lifetime SETTLEMENT line only when it is not green - see discord_radar_rows). This is the DEFAULT per-block
+    post (PINNACLE_ON_CLOSE_CMD ... --radar): the two-day health check, and nothing else, so the channel carries
+    live/dark, errors, the radar, and one full report a week."""
     bad = False
-    radar = radar_rows(out)
+    radar = discord_radar_rows(out)
     if not any(not band for band, *_ in radar):
         n = grab(out, r"^\s*(\d+) fill\(s\) settled.*$")
         return ("📡 **EV radar** — not enough settled fills for the rolling window yet"
@@ -353,8 +371,9 @@ def digest(out: str) -> tuple[str, bool]:
     # THE RADAR FIRST. Section 10 is the two-day check: four rolling-window lines, the lifetime settlement test and a verdict, each
     # tagged [OK]/[WATCH]/[STOP]. It goes at the top because it is the only thing the reader needs when
     # the answer is "all green", and the thing they need most when it is not. Tags become emoji here so
-    # the colour survives Discord. A [STOP] anywhere marks the whole digest alarming.
-    radar = radar_rows(out)
+    # the colour survives Discord. A [STOP] anywhere marks the whole digest alarming. A green settlement
+    # line is left out (discord_radar_rows); the section-6 verdict lines below carry that test in full.
+    radar = discord_radar_rows(out)
     if any(not band for band, *_ in radar):
         L.append("**RADAR** (last 200 fills)")
         for is_band, tag, name, rest in radar:
